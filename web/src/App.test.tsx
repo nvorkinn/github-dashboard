@@ -113,6 +113,26 @@ test("tries the relay again when the tab becomes active", async () => {
   });
 });
 
+test("keeps trying the relay while it can't be reached", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    let reachable = false;
+    stubBackend((call) => {
+      if (!reachable) {
+        throw new TypeError("network");
+      }
+      return signedIn(call);
+    });
+    render(<App dashboard={fakeDashboard()} auth={createAuth()} />);
+    expect((await screen.findByRole("alert")).textContent).toContain("Can't reach the sign-in service");
+    reachable = true;
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(await screen.findByRole("button", { name: "Sign out" })).toBeTruthy();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 test("says so when GitHub doesn't tell who is signed in", async () => {
   stubBackend((call) =>
     call.url === "https://api.github.com/user" ? new Response(null, { status: 500 }) : signedIn(call),

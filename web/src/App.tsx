@@ -20,6 +20,9 @@ import {
   readNotificationHistory,
 } from "./notifications.ts";
 
+/** How often a page that can't reach the sign-in service asks again. */
+const UNAVAILABLE_RETRY_MS = 30_000;
+
 /** The pull request a demo was built from, which its note links back to. */
 export interface DemoPull {
   number: number;
@@ -54,8 +57,10 @@ export function App({
     void auth.start();
   }, [auth]);
 
-  // When the relay couldn't be reached, ask again once the user is back on the tab or the network is, rather than
-  // waiting for a reload.
+  // When the relay couldn't be reached, keep asking rather than waiting for a reload: every half minute, and at once
+  // when the user is back on the page or the network is. An installed web app's window may never report being hidden
+  // or refocused, and a retry the moment a laptop wakes can come before its network does, so the events alone aren't
+  // enough.
   const unavailable = state.status === "unavailable";
   useEffect(() => {
     if (!unavailable) {
@@ -66,12 +71,16 @@ export function App({
         void auth.start();
       }
     };
+    const timer = setInterval(retry, UNAVAILABLE_RETRY_MS);
     document.addEventListener("visibilitychange", retry);
     window.addEventListener("focus", retry);
+    window.addEventListener("pageshow", retry);
     window.addEventListener("online", retry);
     return () => {
+      clearInterval(timer);
       document.removeEventListener("visibilitychange", retry);
       window.removeEventListener("focus", retry);
+      window.removeEventListener("pageshow", retry);
       window.removeEventListener("online", retry);
     };
   }, [unavailable, auth]);
@@ -129,7 +138,7 @@ export function App({
             )}
             {state.status === "unavailable" && (
               <p role="alert" class="problem">
-                Can't reach the sign-in service. It tries again when you come back to this tab.
+                Can't reach the sign-in service. Trying again every 30 seconds.
               </p>
             )}
           </main>
