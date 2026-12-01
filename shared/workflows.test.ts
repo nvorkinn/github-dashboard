@@ -36,7 +36,7 @@ test("reads the old dashboard's release and promote workflows", () => {
     { key: "build", label: "build", needs: ["tag"], several: true },
     { key: "images", label: "images", needs: ["tag", "build"], several: true },
     { key: "github-release", label: "github-release", needs: ["tag"], several: false },
-    { key: "deploy-dev", label: "deploy (dev)", needs: ["tag", "images"], several: true },
+    { key: "deploy-dev", label: "deploy (dev)", needs: ["tag"], several: true },
   ]);
   expect(summary(workflowJobs(COUNTDOWN_PROMOTE))).toEqual([
     { key: "check", label: "check", needs: [], several: false },

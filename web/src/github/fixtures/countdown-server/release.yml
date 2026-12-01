@@ -1,5 +1,8 @@
 name: Release
 
+# Shown on the GitHub dashboard among the running releases.
+# dashboard: release
+
 on:
   push:
     tags: ["v*"]
@@ -58,8 +61,8 @@ jobs:
 
   # One build per image and architecture, side by side, each on a runner of its own architecture (no emulation): arm64
   # for production's host (ARM), amd64 for dev, which runs on the x86 home server. Caddy is built for arm64 only, as only
-  # production deploys it. Each build is pushed by digest, with BuildKit's provenance and SBOM beside it, and the
-  # `images` job below joins the two into the tags. The broker's image is the code; the others are built every release
+  # production deploys it, and sqlite-web for amd64 only, as only dev does. Each build is pushed by digest, with
+  # BuildKit's provenance and SBOM beside it, and the `images` job below joins the two into the tags. The broker's image is the code; the others are built every release
   # too, so a release is one tag across all of them.
   build:
     name: build ${{ matrix.image }} (${{ matrix.arch }})
@@ -85,6 +88,7 @@ jobs:
               arch: arm64,
               runner: ubuntu-24.04-arm,
             }
+          - { image: countdown-server-sqlite-web, context: sqlite-web, arch: amd64, runner: ubuntu-24.04 }
     env:
       IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}
     steps:
@@ -103,6 +107,14 @@ jobs:
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
 
+      # The versions (month and ETag) of the IP location data on the server: a file that changed misses the build cache
+      # and is fetched again, one that didn't keeps its layer, so a host pulls the 60 MB DB-IP layer once a month, not
+      # with every new day's first release. Only the broker's Dockerfile uses them.
+      - name: IP location data versions
+        id: geodata
+        if: matrix.context == '.'
+        run: python3 scripts/fetch_geodata.py versions | tee -a "$GITHUB_OUTPUT"
+
       # BuildKit's own attestations are pushed beside the image as extra (unknown/unknown platform) manifests in the
       # index of this digest; the join below keeps them, so a pull on either host still picks its own platform's image.
       - name: Build and push by digest
@@ -114,6 +126,19 @@ jobs:
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
           provenance: mode=max
           sbom: true
+          # The previous release's layers, from the registry (a tag's run can't read another tag's Actions cache), so an
+          # image whose inputs haven't changed is rebuilt in seconds with the same layers. Caddy's xcaddy build (Go, ~60s)
+          # was the slowest build of all and held up the dev deploy, which doesn't even run Caddy. In the broker's image
+          # the dependencies (uv.lock) and the IP location data keep their layers too, so a host pulls only the code
+          # that changed; the data's versions refetch a file only when it changes (Dockerfile).
+          cache-from: type=registry,ref=${{ env.IMAGE }}:buildcache-${{ matrix.arch }}
+          cache-to: type=registry,ref=${{ env.IMAGE }}:buildcache-${{ matrix.arch }},mode=max,image-manifest=true,oci-mediatypes=true
+          build-args: |
+            DBIP_VERSION=${{ steps.geodata.outputs.dbip }}
+            PLACES_VERSION=${{ steps.geodata.outputs.places }}
+            ZCTAS_VERSION=${{ steps.geodata.outputs.zctas }}
+            ZCTA_SHAPES_VERSION=${{ steps.geodata.outputs.zcta_shapes }}
+            MTA_VERSION=${{ steps.geodata.outputs.mta }}
 
       - name: Keep the digest for the join
         env:
@@ -147,6 +172,7 @@ jobs:
           - countdown-server-fluent-bit
           - countdown-server-victoria-logs
           - countdown-server-victoria-metrics
+          - countdown-server-sqlite-web
     env:
       IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}
       TAG: ${{ needs.tag.outputs.value }}
@@ -164,8 +190,8 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
-
+      # No setup-buildx here (it took 6-9s): imagetools only talks to the registry, and the runner's preinstalled buildx
+      # does that with the default builder.
       - name: Tag the join of the architectures
         working-directory: ${{ runner.temp }}/digests
         run: |
@@ -194,17 +220,21 @@ jobs:
   # host's secrets (DEPLOY_HOST and the rest). Dev runs no edge of its own (home-stack's Caddy, Tinyauth and Pocket
   # ID serve it, so the edge profile is off there); production's edge is promote.yml's, in the same deploy. DNS is not
   # part of a release: it is applied on its own (cloudflare.yml).
-  # Dev, through the host's Docker daemon (deploy-compose.yml): one job fetches the secrets from Vaultwarden and deploys
-  # every service once the images are built.
+  # Dev, through the host's Docker daemon (deploy-compose.yml): one job fetches the secrets from OpenBao and deploys
+  # every service once the images are built. It starts with the builds rather than after them, so joining the tailnet and
+  # fetching the secrets (~35s) happen while they run, and deploy-context.sh waits for the tag's images in the registry
+  # (wait_for_images) before it pulls. A re-run of a whole release finds the first attempt's tags already there and may
+  # deploy those before the new builds are joined: run deploy-compose.yml by hand afterwards if that matters.
   deploy-dev:
     name: deploy (dev)
-    needs: [tag, images]
+    needs: tag
     uses: ./.github/workflows/deploy-compose.yml
-    # The deploy job (below) asks for id-token: write, to join the tailnet with GitHub's OIDC token, so its caller grants it too.
+    # The deploy job (below) asks for id-token: write, to log in to OpenBao and join the tailnet with GitHub's OIDC token, so its caller grants it too.
     permissions:
       contents: read
       id-token: write
     with:
       environment: dev
       tag: ${{ needs.tag.outputs.value }}
+      wait_for_images: true
     secrets: inherit
