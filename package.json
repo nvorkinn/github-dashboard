@@ -18,7 +18,7 @@
     "@hono/node-server": "2.1.11",
     "@octokit/auth-app": "8.3.1",
     "@octokit/request": "10.0.16",
-    "diff2html": "3.4.56",
+    "diff2html": "3.4.63",
     "dompurify": "3.5.0",
     "highlight.js": "11.12.0",
     "hono": "4.13.23",
