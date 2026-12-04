@@ -4,28 +4,21 @@ import { summarize } from "../model.ts";
 import { useActions } from "./actions.tsx";
 import { ExternalLink } from "./ExternalLink.tsx";
 import { Icon, type IconName } from "./Icon.tsx";
-import { ProjectActions, ProjectList } from "./ProjectList.tsx";
+import { ProjectActions } from "./ProjectList.tsx";
 import { PullList } from "./PullList.tsx";
-import { ReleaseList, shownRuns, sortRuns } from "./ReleaseList.tsx";
+import { ReleaseList, shownRuns } from "./ReleaseList.tsx";
 import { RepositorySettings } from "./RepositorySettings.tsx";
 import { SidebarReleaseDrawer, SidebarReleaseLine, SidebarReleaseToggle, waiting } from "./SidebarRelease.tsx";
 import { Unreleased } from "./Unreleased.tsx";
 import "./Workspace.css";
 
 type Scope = string | undefined;
-type WorkspaceTab = "all" | "pulls" | "workflows" | "releases" | "attention" | "settings";
+type WorkspaceTab = "all" | "settings";
 
 const TAB_ICONS: Record<WorkspaceTab, IconName> = {
   all: "overview",
-  pulls: "pull-request",
-  workflows: "workflow",
-  releases: "release",
-  attention: "attention",
   settings: "settings",
 };
-
-/** How many workflows the overview shows before "View all". */
-export const OVERVIEW_RUNS = 3;
 
 const ACTIVE_RUNS = new Set(["running", "waiting", "queued"]);
 // A preference, not a secret: fine to keep in the browser.
@@ -166,11 +159,6 @@ export function Workspace({
   const activeTab = tab === "settings" && (!selected || !repositoryConfig) ? "all" : tab;
   const visiblePulls = selected ? pulls.filter((pull) => pull.repo === selected.repo) : pulls;
   const visibleRuns = shownRuns(selected ? runs.filter((run) => run.repo === selected.repo) : runs, now);
-  const running = visibleRuns.filter(active);
-  const attentionPulls = visiblePulls.filter(pullNeedsAttention);
-  const attentionRuns = visibleRuns.filter(runNeedsAttention);
-  const attentionCount = attentionPulls.length + attentionRuns.length;
-  const overviewRuns = sortRuns(visibleRuns).slice(0, OVERVIEW_RUNS);
   const actions = useActions()?.runs;
   const listed = [...shown]
     .sort((a, b) => a.name.localeCompare(b.name))
@@ -179,16 +167,9 @@ export function Workspace({
         project.name.toLowerCase().includes(filter.toLowerCase()) ||
         project.repo.toLowerCase().includes(filter.toLowerCase()),
     );
-  const tabs: { value: WorkspaceTab; label: string; count?: number }[] = [
+  // Settings is the only other view, and only for one repository; without it there is nothing to switch between.
+  const tabs: { value: WorkspaceTab; label: string }[] = [
     { value: "all", label: "Overview" },
-    { value: "pulls", label: "Pull requests", count: visiblePulls.length },
-    { value: "workflows", label: "Workflows", count: running.length },
-    {
-      value: "releases",
-      label: "Releases",
-      count: (selected ? [selected] : shown).filter((one) => one.latestRelease).length,
-    },
-    { value: "attention", label: "Needs attention", count: attentionCount },
     ...(selected && repositoryConfig ? [{ value: "settings" as const, label: "Settings" }] : []),
   ];
 
@@ -368,23 +349,24 @@ export function Workspace({
             <Icon name="sidebar" />
             <span class="visually-hidden">Repositories: {selected ? selected.name : "all"}</span>
           </button>
-          <nav class="workspace-tabs" aria-label="Workspace sections">
-            {tabs.map((one) => (
-              <button
-                key={one.value}
-                type="button"
-                aria-label={one.label}
-                aria-pressed={activeTab === one.value}
-                onClick={() => setTab(one.value)}
-              >
-                <span class="workspace-tab-icon" aria-hidden="true">
-                  <Icon name={TAB_ICONS[one.value]} />
-                </span>
-                <span class="workspace-tab-label">{one.label}</span>
-                {one.count !== undefined && <span class="count">{one.count}</span>}
-              </button>
-            ))}
-          </nav>
+          {tabs.length > 1 && (
+            <nav class="workspace-tabs" aria-label="Workspace sections">
+              {tabs.map((one) => (
+                <button
+                  key={one.value}
+                  type="button"
+                  aria-label={one.label}
+                  aria-pressed={activeTab === one.value}
+                  onClick={() => setTab(one.value)}
+                >
+                  <span class="workspace-tab-icon" aria-hidden="true">
+                    <Icon name={TAB_ICONS[one.value]} />
+                  </span>
+                  <span class="workspace-tab-label">{one.label}</span>
+                </button>
+              ))}
+            </nav>
+          )}
         </div>
 
         {selected && (
@@ -411,56 +393,21 @@ export function Workspace({
           />
         )}
 
-        {activeTab !== "settings" && (
-          <div class={activeTab === "all" ? "workspace-content" : "workspace-content workspace-content-focused"}>
-            {activeTab === "all" && (
-              <>
-                <div class="workspace-pull-column">
-                  <PullList
-                    key={`overview:${currentScope ?? "all"}`}
-                    pulls={visiblePulls}
-                    now={now}
-                    compact
-                    showRepository={selected === undefined}
-                  />
-                  {!selected && <HiddenPullList groups={hiddenPulls} />}
-                </div>
-                <div class="workspace-operations">
-                  <ReleaseList runs={overviewRuns} now={now} inspect />
-                  {visibleRuns.length > overviewRuns.length && (
-                    <button type="button" class="workspace-view-all" onClick={() => setTab("workflows")}>
-                      View all {visibleRuns.length} workflows
-                    </button>
-                  )}
-                </div>
-              </>
-            )}
-            {activeTab === "pulls" && (
-              <>
-                <PullList
-                  key={`pulls:${currentScope ?? "all"}`}
-                  pulls={visiblePulls}
-                  now={now}
-                  compact
-                  showRepository={selected === undefined}
-                />
-                {!selected && <HiddenPullList groups={hiddenPulls} />}
-              </>
-            )}
-            {activeTab === "workflows" && <ReleaseList runs={visibleRuns} now={now} inspect />}
-            {activeTab === "releases" && <ReleasePanel projects={selected ? [selected] : shown} now={now} />}
-            {activeTab === "attention" && (
-              <div class="workspace-attention-view">
-                <PullList
-                  key={`attention:${currentScope ?? "all"}`}
-                  pulls={attentionPulls}
-                  now={now}
-                  compact
-                  showRepository={selected === undefined}
-                />
-                <ReleaseList runs={attentionRuns} now={now} inspect />
-              </div>
-            )}
+        {activeTab === "all" && (
+          <div class="workspace-content">
+            <div class="workspace-pull-column">
+              <PullList
+                key={`overview:${currentScope ?? "all"}`}
+                pulls={visiblePulls}
+                now={now}
+                compact
+                showRepository={selected === undefined}
+              />
+              {!selected && <HiddenPullList groups={hiddenPulls} />}
+            </div>
+            <div class="workspace-operations">
+              <ReleaseList runs={visibleRuns} now={now} inspect />
+            </div>
           </div>
         )}
       </div>
@@ -501,14 +448,5 @@ function HiddenPullList({ groups }: { groups: HiddenPulls[] }) {
         </section>
       ))}
     </details>
-  );
-}
-
-function ReleasePanel({ projects, now }: { projects: Project[]; now: number }) {
-  return (
-    <section class="workspace-release-panel" aria-label="Releases and promotion">
-      <p class="workspace-section-kicker">RELEASE CONTROL</p>
-      <ProjectList projects={projects} now={now} />
-    </section>
   );
 }
