@@ -1,0 +1,25 @@
+{
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
+  // One daily PR for the whole project, `chore(deps): update dependencies`: the catch-all rule below groups every
+  // manager's updates, major ones included (separateMajorMinor). config:recommended finds the package files itself:
+  // package.json and package-lock.json, the Dockerfile, .node-version and the workflows' actions. Renovate opens
+  // security fixes as their own PRs, at any time, only if the repository's Dependabot alerts are on (they're off).
+  extends: ["config:recommended", ":semanticCommits", "schedule:daily"],
+  separateMajorMinor: false,
+  packageRules: [
+    {
+      matchPackageNames: ["*"],
+      groupName: "dependencies",
+      groupSlug: "dependencies",
+      semanticCommitType: "chore",
+      semanticCommitScope: "deps",
+    },
+    {
+      // Node's major moves by hand, in .node-version and the Dockerfile's node image together, so the image and CI run
+      // the same Node.
+      matchPackageNames: ["node"],
+      matchUpdateTypes: ["major"],
+      enabled: false,
+    },
+  ],
+}

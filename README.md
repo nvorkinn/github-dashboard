@@ -445,7 +445,7 @@ The Preview workflow publishes it to GitHub Pages from the `gh-pages` branch:
 - main's at `https://nvorkinn.github.io/github-dashboard/`.
 
 When the page learns something new to show, give the demo sample data for it, so the preview shows it too. Pull
-requests from forks and from Dependabot get no preview.
+requests from forks get no preview.
 
 ## Deploys and releases
 
