@@ -86,7 +86,7 @@ jobs:
   # anything is pushed, then pushed under its tags: main, or the release's and latest.
   image:
     needs: tag
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:
       contents: read
