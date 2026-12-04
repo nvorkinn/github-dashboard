@@ -46,10 +46,10 @@ jobs:
 
   deploy:
     needs: build
-    # A fork's or Dependabot's pull request gets a read-only token, so it has no preview.
+    # A fork's pull request gets a read-only token, so it has no preview.
     if: >-
       github.event_name == 'push' ||
-      (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
+      (github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -141,7 +141,7 @@ jobs:
   remove:
     if: >-
       github.event.action == 'closed' &&
-      github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
