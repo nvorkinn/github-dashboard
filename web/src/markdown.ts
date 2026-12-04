@@ -22,6 +22,8 @@ export function renderMarkdown(text: string, base?: string): DocumentFragment {
     FORBID_ATTR: ["style", "class", "id", "target"],
     RETURN_DOM_FRAGMENT: true,
   });
+  // DOMPurify gives nothing back only where it can't work, as with no DOM; then there is nothing safe to show.
+  if (!fragment) return new DocumentFragment();
   for (const image of [...fragment.querySelectorAll("img")]) {
     const source = safeUrl(image.getAttribute("src"), base);
     const label = image.getAttribute("alt")?.trim() || "image";

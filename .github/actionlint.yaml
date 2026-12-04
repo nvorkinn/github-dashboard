@@ -1,0 +1,4 @@
+# Runner labels that GitHub offers but actionlint doesn't know yet. Remove an entry once actionlint lists it.
+self-hosted-runner:
+  labels:
+    - ubuntu-26.04
