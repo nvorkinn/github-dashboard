@@ -72,7 +72,7 @@ test("without actions it only shows, and lets a project be hidden", () => {
   expect(screen.getByRole("button", { name: "Hide weather-station" })).toBeTruthy();
 });
 
-test("a hidden project takes its pull requests and runs off the page, until it is shown again", () => {
+test("a hidden project takes its runs off the page and fades its pull requests, until it is shown again", () => {
   const ledger = "octocat/home-ledger";
   const state = ready({
     pulls: [pull({ title: "Stays" }), pull({ repo: ledger, number: 2, title: "Goes" })],
@@ -81,18 +81,18 @@ test("a hidden project takes its pull requests and runs off the page, until it i
   });
   const view = render(<DashboardView state={state} now={NOW} refresh={() => {}} />);
   fireEvent.click(screen.getByRole("button", { name: "Hide home-ledger" }));
-  const shownPulls = () => screen.getByRole("region", { name: /Open pull requests/ });
-  expect(within(shownPulls()).queryByText("Goes")).toBeNull();
+  const faded = () => screen.getByRole("link", { name: "#2 Goes" }).closest("li")?.classList.contains("pull-bare");
+  expect(faded()).toBe(true);
   expect(screen.queryByRole("link", { name: "v9.9.9" })).toBeNull();
-  expect(screen.getByText("Stays")).toBeTruthy();
-  expect(screen.getByRole("heading", { level: 2, name: "Open pull requests 1" })).toBeTruthy();
+  expect(screen.getByText("Stays").closest("li")?.classList.contains("pull-bare")).toBe(false);
+  expect(screen.getByRole("heading", { level: 2, name: "Open pull requests 2" })).toBeTruthy();
   expect(screen.getByRole("heading", { level: 2, name: "Workflow activity 1" })).toBeTruthy();
   expect(JSON.parse(localStorage.getItem(HIDDEN_PROJECTS_KEY) ?? "")).toEqual([ledger]);
 
   // The browser remembers it for the next visit.
   view.unmount();
   render(<DashboardView state={state} now={NOW} refresh={() => {}} />);
-  expect(within(shownPulls()).queryByText("Goes")).toBeNull();
+  expect(faded()).toBe(true);
 
   fireEvent.click(screen.getByRole("button", { name: "Show home-ledger" }));
   expect(screen.getByText("Goes")).toBeTruthy();
@@ -100,7 +100,7 @@ test("a hidden project takes its pull requests and runs off the page, until it i
   expect(JSON.parse(localStorage.getItem(HIDDEN_PROJECTS_KEY) ?? "")).toEqual([]);
 });
 
-test("a hidden project's pull requests are listed bare under the shown ones: number, title and a link", () => {
+test("a hidden project's pull requests are listed faded after the shown ones: number, title and a link", () => {
   const ledger = "octocat/home-ledger";
   localStorage.setItem(HIDDEN_PROJECTS_KEY, JSON.stringify([ledger, "octocat/quiet"]));
   const state = ready({
@@ -117,14 +117,18 @@ test("a hidden project's pull requests are listed bare under the shown ones: num
     ],
   });
   render(<DashboardView state={state} now={NOW} refresh={() => {}} />);
-  const hidden = screen.getByText("Hidden projects").closest("details") as HTMLElement;
-  expect(within(hidden).getByRole("link", { name: "#5 Bare one" }).getAttribute("href")).toBe(
-    "https://github.com/octocat/home-ledger/pull/5",
-  );
-  expect(within(hidden).queryByText("Still full")).toBeNull();
-  // A hidden project without any isn't named.
-  expect(within(hidden).queryByRole("region", { name: "quiet" })).toBeNull();
-  expect(within(hidden).getByText("1")).toBeTruthy();
+  const list = screen.getByRole("region", { name: /Open pull requests/ });
+  const bare = within(list).getByRole("link", { name: "#5 Bare one" });
+  expect(bare.getAttribute("href")).toBe("https://github.com/octocat/home-ledger/pull/5");
+  const card = bare.closest("li") as HTMLElement;
+  expect(card.classList.contains("pull-bare")).toBe(true);
+  expect(within(card).getByText("hidden repository · details not loaded")).toBeTruthy();
+  // After the full ones, with no checks or buttons of its own.
+  const cards = within(list).getAllByRole("listitem");
+  expect(cards.at(-1)).toBe(card);
+  expect(within(card).queryByRole("button")).toBeNull();
+  expect(within(list).queryByText("Still full")).toBeNull();
+  expect(screen.getByRole("heading", { level: 2, name: "Open pull requests 2" })).toBeTruthy();
 });
 
 test("a project just hidden lists its full pull requests bare until they are read bare", () => {
@@ -138,9 +142,24 @@ test("a project just hidden lists its full pull requests bare until they are rea
   expect(screen.getByRole("link", { name: "#2 Still full" })).toBeTruthy();
 });
 
-test("no hidden project with pull requests, no list of them", () => {
-  render(<DashboardView state={ready({ projects: [project()] })} now={NOW} refresh={() => {}} />);
-  expect(screen.queryByText("Hidden projects")).toBeNull();
+test("a filter on the pull requests leaves out the hidden projects' ones, which it can't be matched against", () => {
+  const ledger = "octocat/home-ledger";
+  localStorage.setItem(HIDDEN_PROJECTS_KEY, JSON.stringify([ledger]));
+  const state = ready({
+    pulls: [pull({ title: "Stays" })],
+    projects: [
+      project(),
+      project({
+        repo: ledger,
+        name: "home-ledger",
+        barePulls: [{ number: 5, title: "Bare one", url: "https://github.com/octocat/home-ledger/pull/5" }],
+      }),
+    ],
+  });
+  render(<DashboardView state={state} now={NOW} refresh={() => {}} />);
+  expect(screen.getByText("Bare one")).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("Author"), { target: { value: "monalisa" } });
+  expect(screen.queryByText("Bare one")).toBeNull();
 });
 
 test("what is kept under the key but is no list of names hides nothing", () => {

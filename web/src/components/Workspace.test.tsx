@@ -70,7 +70,8 @@ test("hides the selected repository, returns to overview, and refreshes when sho
   fireEvent.click(screen.getByRole("button", { name: "Hide weather-station" }));
   expectOverview();
   const shownPulls = screen.getByRole("region", { name: /Open pull requests/ });
-  expect(within(shownPulls).queryByText("Weather change")).toBeNull();
+  // Still listed, but faded, as only its number and title are read now.
+  expect(within(shownPulls).getByText("Weather change").closest("li")?.classList.contains("pull-bare")).toBe(true);
   expect(screen.queryByText("Weather deploy")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Show weather-station" }));
   expect(refresh).toHaveBeenCalledOnce();
