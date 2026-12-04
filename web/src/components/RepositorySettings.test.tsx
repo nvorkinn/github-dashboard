@@ -240,7 +240,7 @@ test("workspace integrates settings only for the selected repository, separately
   const sections = screen.getByRole("navigation", { name: "Workspace sections" });
   expect(within(sections).getByRole("button", { name: "Settings" }).getAttribute("aria-pressed")).toBe("true");
   expect(screen.queryByRole("region", { name: "Dashboard summary" })).toBeNull();
-  fireEvent.click(within(sections).getByRole("button", { name: "Pull requests" }));
+  fireEvent.click(within(sections).getByRole("button", { name: "Overview" }));
   expect(screen.queryByRole("heading", { name: "Repository settings" })).toBeNull();
   fireEvent.click(within(sections).getByRole("button", { name: "Settings" }));
   await screen.findByRole("heading", { name: "Repository settings" });

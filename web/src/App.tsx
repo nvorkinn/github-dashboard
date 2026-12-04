@@ -6,12 +6,11 @@ import { BackgroundProvider } from "./components/background.tsx";
 import { DashboardView, Freshness, ReloadButton, useRefresh } from "./components/DashboardView.tsx";
 import { ExternalLink } from "./components/ExternalLink.tsx";
 import { readHidden, useDashboardState, useNow } from "./components/hooks.ts";
-import { Icon, type IconName } from "./components/Icon.tsx";
 import { Logo } from "./components/Logo.tsx";
 import { NotificationCentre } from "./components/NotificationCentre.tsx";
 import { ServiceStatus, useServiceStatus } from "./components/ServiceStatus.tsx";
 import { Settings } from "./components/Settings.tsx";
-import { type Dashboard, type DashboardState, summarize } from "./model.ts";
+import type { Dashboard } from "./model.ts";
 import {
   addNotificationHistory,
   clearNotificationHistory,
@@ -205,7 +204,6 @@ function SignedIn({
           </h1>
           {commandCentre && <p>Build · Review · Release · Operate</p>}
         </div>
-        {commandCentre && <CommandSummary state={state} />}
         <div class="top-controls">
           <ServiceStatus state={status} open={statusOpen} onOpen={openStatus} onClose={closeStatus} />
           <Freshness state={state} now={now} refresh={refresh} pending={pending} />
@@ -242,51 +240,6 @@ function SignedIn({
         )}
       </main>
     </>
-  );
-}
-
-function CommandSummary({ state }: { state: DashboardState }) {
-  if (state.status !== "ready") {
-    return (
-      <div class="command-summary command-summary-loading" role="status">
-        <span class="visually-hidden">Loading dashboard summary</span>
-      </div>
-    );
-  }
-  const active = state.data.releases.filter(
-    (run) => ["running", "waiting", "queued"].includes(run.state) && !run.finishedAt,
-  ).length;
-  const ready = state.data.pulls.filter((pull) => {
-    const checks = summarize(pull.checks);
-    return !pull.draft && pull.mergeState === "clean" && (checks === "passed" || checks === "none");
-  }).length;
-  const attention =
-    state.data.pulls.filter((pull) => {
-      const checks = summarize(pull.checks);
-      return checks === "failed" || pull.mergeState === "conflicts" || pull.mergeState === "behind";
-    }).length +
-    state.data.releases.filter(
-      (run) =>
-        run.state === "failed" || run.state === "cancelled" || run.state === "waiting" || run.approvals.length > 0,
-    ).length;
-  const metrics: { label: string; value: number; icon: IconName; tone: string }[] = [
-    { label: "Open PRs", value: state.data.pulls.length, icon: "pull-request", tone: "done" },
-    { label: "Running", value: active, icon: "workflow", tone: "running" },
-    { label: "Ready PRs", value: ready, icon: "check", tone: "done" },
-    { label: "Attention", value: attention, icon: "attention", tone: attention ? "waiting" : "done" },
-  ];
-  return (
-    <section class="command-summary" aria-label="Global dashboard summary">
-      {metrics.map((metric) => (
-        <div key={metric.label} class={`command-stat command-stat-${metric.tone}`}>
-          <span class="command-stat-icon" aria-hidden="true">
-            <Icon name={metric.icon} size={17} />
-          </span>
-          <strong>{metric.value}</strong>
-          <span>{metric.label}</span>
-        </div>
-      ))}
-    </section>
   );
 }
 

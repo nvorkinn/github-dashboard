@@ -33,15 +33,14 @@ afterEach(() => {
   localStorage.clear();
 });
 
-test("scopes both lists to the repository, retains scope in focused views, and returns to overview", () => {
+test("scopes both lists to the repository and returns to overview", () => {
   dashboard();
   expect(screen.getByText("Weather change")).toBeTruthy();
   expect(screen.getByText("Ledger change")).toBeTruthy();
   select(/weather-station/);
   expect(screen.queryByText("Ledger change")).toBeNull();
   expect(screen.queryByText("Ledger deploy")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Workflows" }));
-  expect(screen.queryByText("Weather change")).toBeNull();
+  expect(screen.getByText("Weather change")).toBeTruthy();
   expect(screen.getByText("Weather deploy")).toBeTruthy();
   expect(screen.getByRole("heading", { name: "weather-station" })).toBeTruthy();
   fireEvent.click(
@@ -92,7 +91,7 @@ test("releases the selected project from its header", async () => {
   await waitFor(() => expect(actions.release).toHaveBeenCalledWith(project(), "v1.3.0"));
 });
 
-test("shows honest job inspection and log links, plus approval and failed workflow attention", () => {
+test("shows honest job inspection and log links, and who an approval waits for", () => {
   dashboard(
     ready({
       projects: [project()],
@@ -118,30 +117,6 @@ test("shows honest job inspection and log links, plus approval and failed workfl
   expect(screen.getByText("Job details & logs")).toBeTruthy();
   expect(screen.getByRole("link", { name: "Logs on GitHub for Deploy" }).getAttribute("target")).toBe("_blank");
   expect(screen.getByText("production waits for its required reviewers")).toBeTruthy();
-  const sections = screen.getByRole("navigation", { name: "Workspace sections" });
-  expect(within(sections).getByRole("button", { name: "Needs attention" }).textContent).toContain("1");
-});
-
-test("focuses the attention view on blocked pull requests and workflows", () => {
-  dashboard(
-    ready({
-      projects: [project()],
-      pulls: [
-        pull({ number: 1, title: "Ready change", checks: [{ name: "test", state: "passed", url: undefined }] }),
-        pull({ number: 2, title: "Broken change", mergeState: "conflicts" }),
-      ],
-      releases: [
-        run({ id: 1, title: "Previous deploy" }),
-        run({ id: 2, title: "Approval deploy", state: "waiting", finishedAt: undefined }),
-      ],
-    }),
-  );
-
-  fireEvent.click(screen.getByRole("button", { name: "Needs attention" }));
-  expect(screen.getByText("Broken change")).toBeTruthy();
-  expect(screen.getByText("Approval deploy")).toBeTruthy();
-  expect(screen.queryByText("Ready change")).toBeNull();
-  expect(screen.queryByText("Previous deploy")).toBeNull();
 });
 
 test("shows no page header or summary cards on the overview", () => {
@@ -154,22 +129,25 @@ test("shows no page header or summary cards on the overview", () => {
   expect(screen.queryByRole("region", { name: "Dashboard summary" })).toBeNull();
 });
 
-test("shows up to three workflows on the overview and exposes the complete workflow view", () => {
+test("shows every workflow on the overview, with no other sections to switch to", () => {
+  const titles = ["First", "Second", "Third", "Fourth", "Fifth"];
   dashboard(
     ready({
       projects: [project()],
-      releases: [
-        run({ id: 1, title: "First deploy", state: "running", finishedAt: undefined }),
-        run({ id: 2, title: "Second deploy", state: "waiting", finishedAt: undefined }),
-        run({ id: 3, title: "Third deploy", state: "queued", finishedAt: undefined }),
-        run({ id: 4, title: "Fourth deploy", state: "queued", finishedAt: undefined }),
-      ],
+      releases: titles.map((title, index) =>
+        run({ id: index + 1, title: `${title} deploy`, state: "running", finishedAt: undefined }),
+      ),
     }),
   );
-
-  expect(screen.getAllByText(/^(First|Second|Third|Fourth) deploy$/)).toHaveLength(3);
-  fireEvent.click(screen.getByRole("button", { name: "View all 4 workflows" }));
-  expect(screen.getAllByText(/^(First|Second|Third|Fourth) deploy$/)).toHaveLength(4);
+  expect(screen.getAllByText(/^(First|Second|Third|Fourth|Fifth) deploy$/)).toHaveLength(5);
+  expect(screen.queryByRole("button", { name: /^View all/ })).toBeNull();
+  expect(screen.queryByRole("navigation", { name: "Workspace sections" })).toBeNull();
+  for (const gone of ["Pull requests", "Workflows", "Releases", "Needs attention"]) {
+    expect(screen.queryByRole("button", { name: gone })).toBeNull();
+  }
+  // A repository on its own has no Settings without the means to change them, so still nothing to switch to.
+  select(/weather-station/);
+  expect(screen.queryByRole("navigation", { name: "Workspace sections" })).toBeNull();
 });
 
 test("keeps release control in the sidebar, not on the overview", async () => {
