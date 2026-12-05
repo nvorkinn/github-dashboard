@@ -242,8 +242,8 @@ export function sampleData(at: { base: number; frame: number; frameAt: number })
       autoMerge: true,
       checks: scriptedChecks,
     }),
-    pull("weather-station", 131, "Bump vite from 8.3.6 to 8.3.7", "dependabot[bot]", {
-      head: "dependabot/npm_and_yarn/vite-8.3.7",
+    pull("weather-station", 131, "Update dependency vite to v8.3.7", "renovate[bot]", {
+      head: "renovate/vite-8.x",
       opened: 7 * HOUR,
       updated: 7 * HOUR,
       autoMerge: true,

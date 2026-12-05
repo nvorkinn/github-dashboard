@@ -80,7 +80,7 @@ test("the page on the demo shows the sample dashboard", async () => {
   const { unmount } = render(<App auth={auth} dashboard={createDemoDashboard()} demo />);
 
   expect(await screen.findByText("Show wind gusts on the hourly chart")).toBeTruthy();
-  expect(screen.getByText("Bump vite from 8.3.6 to 8.3.7")).toBeTruthy();
+  expect(screen.getByText("Update dependency vite to v8.3.7")).toBeTruthy();
   expect(screen.getByRole("link", { name: "Calibrate the rain gauge per station (#212)" })).toBeTruthy();
   expect(screen.getByTitle("Releasing v2.5.0").textContent).toBe("v2.5.0");
   expect(screen.getByText("no release yet")).toBeTruthy();

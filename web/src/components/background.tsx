@@ -4,7 +4,7 @@ import type { PullRequest } from "../model.ts";
 import { reasonOf } from "./actions.tsx";
 
 /**
- * The pull request actions that carry on after the review or the card that started them: `rebase` asks Dependabot
+ * The pull request actions that carry on after the review or the card that started them: `rebase` asks Renovate
  * to rebase one of its pull requests.
  */
 export type BackgroundWhat = "merge" | "autoMerge" | "rebase";
@@ -110,9 +110,9 @@ const WORDS: Record<BackgroundWhat, Record<"running" | "done" | "failed", (subje
     failed: (subject) => `Couldn't turn on auto-merge for ${subject}`,
   },
   rebase: {
-    running: (subject) => `Asking Dependabot to rebase ${subject}`,
-    done: (subject) => `Asked Dependabot to rebase ${subject}`,
-    failed: (subject) => `Couldn't ask Dependabot to rebase ${subject}`,
+    running: (subject) => `Asking Renovate to rebase ${subject}`,
+    done: (subject) => `Asked Renovate to rebase ${subject}`,
+    failed: (subject) => `Couldn't ask Renovate to rebase ${subject}`,
   },
 };
 

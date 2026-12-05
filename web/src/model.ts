@@ -191,20 +191,23 @@ export type PullActions = {
   /** Brings its base's new commits into its branch, if its head is still the one the page showed. */
   updateBranch(pull: PullRequest): Promise<void>;
   /**
-   * Asks Dependabot to rebase one of its pull requests, by commenting "@dependabot rebase" on it. Dependabot does the
-   * rebase itself, a little later, and pushes it as a new head.
+   * Asks Renovate to rebase one of its pull requests, by putting the "rebase" label on it. Renovate rebases or
+   * recreates it itself, a little later, pushes it as a new head and takes the label off again.
    */
   requestRebase(pull: PullRequest): Promise<void>;
   /** Whether a pull request that is no longer open was merged, rather than closed. */
   merged?(pull: Pick<PullRequest, "repo" | "number">): Promise<boolean>;
 };
 
-/** Dependabot's logins: GitHub's REST API and the page call it `dependabot[bot]`, GraphQL plain `dependabot`. */
-const DEPENDABOT = new Set(["dependabot[bot]", "dependabot"]);
+/** Renovate's logins: GitHub's REST API and the page call it `renovate[bot]`, GraphQL plain `renovate`. */
+const RENOVATE = new Set(["renovate[bot]", "renovate"]);
 
-/** Whether Dependabot opened it, and so takes "@dependabot" commands on it. */
-export function isDependabot(pull: Pick<PullRequest, "author">): boolean {
-  return DEPENDABOT.has(pull.author);
+/**
+ * Whether Renovate opened it, and so rebases it when it is labelled "rebase": by its login, or, for a Renovate that
+ * runs as an app of its own, by the `renovate/` branch Renovate works on.
+ */
+export function isRenovate(pull: Pick<PullRequest, "author" | "head">): boolean {
+  return RENOVATE.has(pull.author) || pull.head.startsWith("renovate/");
 }
 
 /** One file a pull request changes. `status` is GitHub's word: added, modified, removed, renamed and the like. */

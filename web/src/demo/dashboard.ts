@@ -1,4 +1,4 @@
-import { AUTO_MERGE_OFF, DRAFT_REFUSED, NOT_DEPENDABOT } from "../github/pull_actions.ts";
+import { AUTO_MERGE_OFF, DRAFT_REFUSED, NOT_RENOVATE } from "../github/pull_actions.ts";
 import type {
   Dashboard,
   DashboardData,
@@ -8,7 +8,7 @@ import type {
   PullRequest,
   RunActions,
 } from "../model.ts";
-import { isDependabot } from "../model.ts";
+import { isRenovate } from "../model.ts";
 import { applyEdits, clearEdits, createDemoRunActions, forgetRun, noEdits } from "./actions.ts";
 import { demoNotices, FIRST_FRAME, FRAMES, NOTHING, SCRIPTED_RUN, sampleData } from "./data.ts";
 import { withGraphs } from "./graphs.ts";
@@ -32,7 +32,7 @@ export const ACTION_MS = 800;
 export const MERGED_MS = 1500;
 /** How long the checks run after the demo updated a branch. */
 export const UPDATE_CHECKS_MS = 6000;
-/** How long Dependabot takes, after being asked, to push its rebase. */
+/** How long Renovate takes, after being asked, to push its rebase. */
 export const REBASE_MS = 2500;
 
 // The demo's actions, for `demoPullActions` and `demoRunActions` to find. Kept beside the dashboard, not in its
@@ -183,10 +183,10 @@ export function createDemoDashboard(options: DemoOptions = {}): Dashboard {
 
     async requestRebase(pull) {
       await pause();
-      if (!isDependabot(pull)) {
-        throw new Error(NOT_DEPENDABOT);
+      if (!isRenovate(pull)) {
+        throw new Error(NOT_RENOVATE);
       }
-      // Dependabot takes a moment to read the comment and push the rebase.
+      // Renovate takes a moment to see the label and push the rebase.
       later(REBASE_MS, () => newHead(pull));
     },
     // Only the demo's own Merge takes a pull request off the list.
