@@ -48,6 +48,9 @@ export type PullRequest = {
   nodeId: string;
   /** How many commits it has, when GitHub said. */
   commits?: number | undefined;
+  /** How many lines it adds and removes in all, when GitHub said. */
+  additions?: number | undefined;
+  deletions?: number | undefined;
   /**
    * Its place in a GitHub stack of pull requests, when it is in one: `position` 1 is the one into the stack's base
    * branch, 2 the one on top of it, and so on. Merging one merges every open one under it as well.
