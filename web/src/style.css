@@ -730,8 +730,24 @@ h2 {
 }
 
 /* An action is a button of the one size and look every button has; it only keeps its label on one line. */
-button.action {
+button.action,
+a.action {
   white-space: nowrap;
+}
+
+/* Review changes opens the review here, and on a phone is a link to GitHub's Files changed page instead. */
+.action-buttons > .review-on-github {
+  display: none;
+}
+
+@media (max-width: 46rem) {
+  .action-buttons > .review-here {
+    display: none;
+  }
+
+  .action-buttons > .review-on-github {
+    display: inline-flex;
+  }
 }
 
 /* Confirming a merge, which can't be undone, stands out from the buttons around it. */

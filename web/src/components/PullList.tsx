@@ -763,10 +763,17 @@ function PullButtons({
     <div class="pull-actions">
       {/* biome-ignore lint/a11y/useSemanticElements: a fieldset would bring a border and a legend it doesn't need. */}
       <div class="action-buttons" role="group" aria-label={`Actions for ${subject}`}>
+        {/* On a phone the GitHub app shows a diff far better than the review here can, so the button's place is
+            taken by a link to the Files changed page, which opens there. The stylesheet shows one or the other. */}
         {onReview && (
-          <button type="button" class="action" onClick={onReview}>
+          <button type="button" class="action review-here" onClick={onReview}>
             Review changes
           </button>
+        )}
+        {onReview && (
+          <ExternalLink class="button action review-on-github" href={`${pull.url}/files`}>
+            Review changes
+          </ExternalLink>
         )}
         {actions && canMerge && (
           <ConfirmButton
