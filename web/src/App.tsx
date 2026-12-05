@@ -199,7 +199,7 @@ function SignedIn({
           <h1>
             <a class={commandCentre ? "home" : "home title-with-logo"} href="#dashboard">
               {!commandCentre && <Logo size={24} />}
-              <span class="title-text">{commandCentre ? "GitHub Command Centre" : "GitHub dashboard"}</span>
+              <span class="title-text">{commandCentre ? "GitHub Dashboard" : "GitHub dashboard"}</span>
             </a>
           </h1>
           {commandCentre && <p>Build · Review · Release · Operate</p>}

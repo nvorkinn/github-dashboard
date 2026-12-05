@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "preact/hooks";
-import type { Check, CheckState, PullActions, PullRequest } from "../model.ts";
+import type { BarePull, Check, CheckState, PullActions, PullRequest } from "../model.ts";
 import { isRenovate, summarize } from "../model.ts";
 import { findStacks, groupStacks, type StackPlace } from "../stacks.ts";
 import { Ago } from "./Ago.tsx";
@@ -173,12 +173,18 @@ export function PullList({
   now,
   compact = false,
   showRepository = true,
+  barePulls = [],
 }: {
   pulls: PullRequest[];
   now: number;
   compact?: boolean;
   /** Names each repository in a cross-repository compact list. */
   showRepository?: boolean;
+  /**
+   * The hidden projects' open pull requests, of which only the number, title and link are read. They come after the
+   * full ones in a compact list, faded, and leave it while a filter is on, which they can't be matched against.
+   */
+  barePulls?: RepoBarePull[];
 }) {
   const [order, setOrder] = useState(rememberedOrder);
   const [status, setStatus] = useState<PullFilter>("all");
@@ -201,6 +207,7 @@ export function PullList({
       )
     : sorted;
   const filtering = status !== "all" || effectiveAuthor !== "all";
+  const bare = compact && !filtering ? barePulls : [];
   const matchingSavedView = savedViews.find((view) => view.status === status && view.author === effectiveAuthor);
 
   function keepSavedViews(next: SavedPullView[]): void {
@@ -230,7 +237,8 @@ export function PullList({
     <section class={compact ? "panel pulls pulls-compact" : "panel pulls"} aria-labelledby="pulls-heading">
       <div class="panel-heading">
         <h2 id="pulls-heading">
-          {compact ? "Open pull requests" : "Pull requests"} <span class="count">{pulls.length}</span>
+          {compact ? "Open pull requests" : "Pull requests"}{" "}
+          <span class="count">{pulls.length + (compact ? barePulls.length : 0)}</span>
         </h2>
         {compact && (
           <button
@@ -334,10 +342,10 @@ export function PullList({
           </label>
         </div>
       </div>
-      {pulls.length === 0 ? (
+      {pulls.length === 0 && (!compact || barePulls.length === 0) ? (
         <p class="empty">No open pull requests</p>
       ) : compact ? (
-        filtered.length === 0 ? (
+        filtered.length === 0 && bare.length === 0 ? (
           <p class="empty">No pull requests match these filters</p>
         ) : (
           <ul class="cards pull-queue" aria-labelledby="pulls-heading">
@@ -363,6 +371,9 @@ export function PullList({
                 />
               ),
             )}
+            {bare.map((one) => (
+              <BarePullRow key={`${one.repo}#${one.number}`} pull={one} showRepository={showRepository} />
+            ))}
           </ul>
         )
       ) : (
@@ -456,6 +467,38 @@ function PullStack({
 }
 
 /** The name without the owner, which is the same for nearly everything on the page. */
+/** A hidden project's open pull request, as little of it as is read. */
+export type RepoBarePull = BarePull & { repo: string };
+
+/**
+ * A hidden project's pull request, drawn like the others but faded and in italics: only its number, title and link
+ * are read, so it has no checks, state or buttons.
+ */
+function BarePullRow({ pull, showRepository }: { pull: RepoBarePull; showRepository: boolean }) {
+  return (
+    <li class="pull pull-folded pull-bare" title="From a hidden repository: only its number and title are loaded">
+      <div class="pull-main">
+        <div class="pull-head">
+          <span class="repo-label" title={pull.repo}>
+            {shortName(pull.repo)}
+          </span>
+        </div>
+        <ExternalLink class="pull-title" href={pull.url}>
+          <span class="number">#{pull.number}</span> {pull.title}
+        </ExternalLink>
+        <p class="pull-compact-meta">
+          {showRepository && (
+            <span class="pull-compact-repo" title={pull.repo}>
+              {shortName(pull.repo)}
+            </span>
+          )}
+          <span>hidden repository · details not loaded</span>
+        </p>
+      </div>
+    </li>
+  );
+}
+
 export function shortName(repo: string): string {
   return repo.slice(repo.indexOf("/") + 1);
 }
