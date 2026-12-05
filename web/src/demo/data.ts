@@ -208,6 +208,8 @@ export function sampleData(at: { base: number; frame: number; frameAt: number })
       checks: [],
       nodeId: `PR_demo_${repo}_${number}`,
       commits: ((number * 7) % 9) + 1,
+      additions: ((number * 137) % 1900) + 12,
+      deletions: (number * 53) % 420,
       ...fields,
     };
   }

@@ -47,6 +47,9 @@ export type RawPull = {
   node_id: string;
   /** How many commits it has; only a pull request's own page says, the list leaves it out. */
   commits?: number;
+  /** How many lines it adds and removes in all; as `commits`, only its own page says. */
+  additions?: number;
+  deletions?: number;
 };
 export type RawCheckRun = { name: string; status: string; conclusion: string | null; html_url: string | null };
 export type RawStatus = { context: string; state: string; target_url: string | null };
@@ -443,6 +446,8 @@ export type GqlPull = {
   mergeStateStatus: string;
   autoMergeRequest: object | null;
   commits: { totalCount: number };
+  additions: number;
+  deletions: number;
   stackEntry?: { position: number; stack: { number: number; size: number } | null } | null;
   author: GqlActor;
   statusCheckRollup: { contexts: { pageInfo: { hasNextPage: boolean }; nodes: (GqlContext | null)[] } } | null;
@@ -454,6 +459,7 @@ export const PULL = `fragment Pull on PullRequest {
   mergeable mergeStateStatus
   autoMergeRequest { enabledAt }
   commits { totalCount }
+  additions deletions
   stackEntry { position stack { number size } }
   author { __typename login avatarUrl }
   statusCheckRollup { contexts(first: ${CHECKS_PER_PULL}) {
@@ -535,6 +541,8 @@ export function pullOf(repo: string, pull: RawPull, checkRuns: RawCheckRun[], st
     checks: checks(checkRuns, statuses),
     nodeId: pull.node_id,
     commits: pull.commits,
+    additions: pull.additions,
+    deletions: pull.deletions,
   };
 }
 
@@ -560,6 +568,8 @@ export function pullFrom(repo: string, pull: GqlPull): PullRequest {
     auto_merge: pull.autoMergeRequest,
     node_id: pull.id,
     commits: pull.commits.totalCount,
+    additions: pull.additions,
+    deletions: pull.deletions,
   };
   const checkRuns: RawCheckRun[] = [];
   const statuses: RawStatus[] = [];

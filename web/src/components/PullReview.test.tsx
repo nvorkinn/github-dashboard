@@ -220,6 +220,31 @@ test("offers no auto-merge for a draft", async () => {
   expect(screen.queryByRole("button", { name: /auto-merge/i })).toBeNull();
 });
 
+test("shows the pull request's lines added and removed in all, when GitHub said", async () => {
+  const known = pull({ additions: 1234, deletions: 56 });
+  const actions = {
+    files: async () => ({ files: [file], truncated: false }),
+    pulls: { setAutoMerge: vi.fn(), merge: vi.fn(), updateBranch: vi.fn(), requestRebase: vi.fn() },
+  };
+  const { rerender } = render(
+    <ActionsContext.Provider value={actions}>
+      <PullReview initial={known} pulls={[known]} onClose={() => {}} />
+    </ActionsContext.Provider>,
+  );
+  await screen.findByRole("button", { name: /example.ts/ });
+  const totals = screen.getByRole("img", { name: "1234 lines added, 56 removed" });
+  expect(totals.textContent).toContain("+1,234");
+  expect(totals.textContent).toContain("−56");
+  const unknown = pull();
+  rerender(
+    <ActionsContext.Provider value={actions}>
+      <PullReview initial={unknown} pulls={[unknown]} onClose={() => {}} />
+    </ActionsContext.Provider>,
+  );
+  expect(screen.queryByRole("img", { name: /lines added/ })).toBeNull();
+  expect(document.querySelector(".review-metadata")?.textContent).not.toContain("+");
+});
+
 test("draws code at the remembered text size and remembers a new choice", async () => {
   localStorage.setItem("github-dashboard:diff-font-size", "small");
   const initial = pull();

@@ -150,7 +150,14 @@ test.each([
 test("a pull request is read with its merge state and checks", async () => {
   const routes = account("octo/app");
   withPull(routes, "octo/app", 12, {
-    pull: { mergeable_state: "blocked", auto_merge: { merge_method: "squash" }, draft: true, commits: 3 },
+    pull: {
+      mergeable_state: "blocked",
+      auto_merge: { merge_method: "squash" },
+      draft: true,
+      commits: 3,
+      additions: 1234,
+      deletions: 56,
+    },
     checkRuns: [{ name: "test", status: "in_progress", conclusion: null, html_url: "https://github.com/r/1" }],
     statuses: [{ context: "ci/build", state: "success", target_url: null }],
   });
@@ -177,6 +184,8 @@ test("a pull request is read with its merge state and checks", async () => {
       ],
       nodeId: "PR_node12",
       commits: 3,
+      additions: 1234,
+      deletions: 56,
     },
   ]);
   // All of it through GraphQL: nothing is read pull request by pull request.
@@ -406,8 +415,10 @@ test("a pull request with more checks than one query's answer holds is read thro
     answer.data.p.pullRequest.statusCheckRollup.contexts = { pageInfo: { hasNextPage: true }, nodes: [] };
     return Response.json(answer);
   };
+  Object.assign(routes["repos/octo/app/pulls/2"] as object, { additions: 7, deletions: 3 });
   const { data, calls } = await changed(routes, [{ kind: "check_run", repo: "octo/app", sha: "sha2" }], before);
   expect(data.pulls[1]?.checks).toEqual([{ name: "all of them", state: "passed", url: undefined }]);
+  expect(data.pulls[1]).toMatchObject({ additions: 7, deletions: 3 });
   expect(calls).toEqual(
     [
       ...pullCalls("octo/app", 2),
@@ -592,6 +603,8 @@ test("a pull request in a GitHub stack keeps its place in it; one outside a stac
     mergeStateStatus: "CLEAN",
     autoMergeRequest: null,
     commits: { totalCount: 1 },
+    additions: 1,
+    deletions: 0,
     author: { __typename: "User", login: "octocat" },
     statusCheckRollup: null,
   };

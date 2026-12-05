@@ -517,6 +517,16 @@ export function PullReview({
               <span class="review-state">{pull.draft ? "Draft" : pull.mergeState}</span>
             )}
             {pull.autoMerge && <span class="review-state">Auto-merge</span>}
+            {pull.additions !== undefined && pull.deletions !== undefined && (
+              <span
+                class="review-stats"
+                role="img"
+                aria-label={`${pull.additions} lines added, ${pull.deletions} removed`}
+              >
+                <span>+{pull.additions.toLocaleString("en-US")}</span>
+                <span>−{pull.deletions.toLocaleString("en-US")}</span>
+              </span>
+            )}
           </div>
         </div>
         <div class="review-controls">
