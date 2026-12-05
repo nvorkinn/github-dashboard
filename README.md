@@ -449,19 +449,19 @@ requests from forks get no preview.
 
 ## Deploys and releases
 
-Every push to `main` (other than to Markdown files) runs the Release workflow, which builds and checks the image as below,
-publishes it as `ghcr.io/nvorkinn/github-dashboard:main`, and starts home-stack's Deploy workflow. home-stack runs
-`:main` and pulls it on every deploy, so merging is the deploy. Starting the workflow needs the repository secret
-`HOME_STACK_DEPLOY_TOKEN`: a fine-grained token for `nvorkinn/home-stack` only, with _Actions: read and write_.
+A push to `main` releases and deploys nothing: merging only changes `main`. To release, press **Run workflow** on the
+Release workflow (Actions > Release) and pick the bump: patch, minor or major. It tags the head of `main` with the next
+version after the latest `v*` tag (with no tag yet, patch gives `v0.0.1` and minor `v0.1.0`), builds the image for
+amd64, starts it to check it serves the page, and then publishes:
 
-Versioned releases are optional. Press **Run workflow** on the Release workflow (Actions > Release) and pick the bump: patch, minor or major. It tags the
-head of `main` with the next version after the latest `v*` tag (with no tag yet, patch gives `v0.0.1` and minor
-`v0.1.0`), builds the image for amd64, starts it to check it serves the page, and then publishes:
-
-- the image, as `ghcr.io/nvorkinn/github-dashboard:<tag>` (the tag as it is, `v` included) and `:latest`;
+- the image, as `ghcr.io/nvorkinn/github-dashboard:<tag>` (the tag as it is, `v` included), `:latest` and `:main`;
 - a GitHub Release for the tag, with the image's digest and the notes GitHub generates.
 
-Pushing a `v*` tag by hand does the same for that tag. A release deploys nothing; the server keeps running `:main`.
+Then it starts home-stack's Deploy workflow. home-stack runs `:main` and pulls it on every deploy, so a release is the
+deploy. Starting the workflow needs the repository secret `HOME_STACK_DEPLOY_TOKEN`: a fine-grained token for
+`nvorkinn/home-stack` only, with _Actions: read and write_.
+
+Pushing a `v*` tag by hand does the same for that tag.
 
 ## Pull requests
 
