@@ -1875,3 +1875,13 @@ h1 .home {
     display: none;
   }
 }
+
+/* A hidden repository's pull request: only its number and title are read, so it is drawn faded and in italics. */
+.pull.pull-bare {
+  opacity: 0.6;
+}
+
+.pull-bare .pull-title,
+.pull-bare .pull-compact-meta {
+  font-style: italic;
+}

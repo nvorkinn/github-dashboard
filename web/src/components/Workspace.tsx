@@ -402,8 +402,12 @@ export function Workspace({
                 now={now}
                 compact
                 showRepository={selected === undefined}
+                barePulls={
+                  selected
+                    ? []
+                    : hiddenPulls.flatMap(({ project, pulls }) => pulls.map((one) => ({ ...one, repo: project.repo })))
+                }
               />
-              {!selected && <HiddenPullList groups={hiddenPulls} />}
             </div>
             <div class="workspace-operations">
               <ReleaseList runs={visibleRuns} now={now} inspect />
@@ -417,36 +421,3 @@ export function Workspace({
 
 /** A hidden project's open pull requests, bare. */
 export type HiddenPulls = { project: Project; pulls: BarePull[] };
-
-/**
- * The hidden projects' open pull requests, folded away under the shown ones: number, title and a link to GitHub,
- * nothing more, as nothing more of them is read. Nothing when they have none.
- */
-function HiddenPullList({ groups }: { groups: HiddenPulls[] }) {
-  const some = groups.filter((group) => group.pulls.length > 0);
-  if (some.length === 0) {
-    return null;
-  }
-  const count = some.reduce((sum, group) => sum + group.pulls.length, 0);
-  return (
-    <details class="hidden-pulls">
-      <summary>
-        Hidden projects <span class="count">{count}</span>
-      </summary>
-      {some.map(({ project, pulls }) => (
-        <section key={project.repo} aria-label={project.name}>
-          <h3 title={project.repo}>{project.name}</h3>
-          <ul>
-            {pulls.map((pull) => (
-              <li key={pull.number}>
-                <ExternalLink href={pull.url}>
-                  <span class="hidden-pull-number">#{pull.number}</span> {pull.title}
-                </ExternalLink>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
-    </details>
-  );
-}
