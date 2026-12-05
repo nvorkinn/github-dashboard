@@ -458,6 +458,28 @@ test("keeps Review changes with the other buttons, in the one group that wraps",
   ).toEqual(["Review changes"]);
 });
 
+// On a phone the stylesheet swaps the button for this link, so that the diff opens in the GitHub app.
+test("offers Review changes as a link to GitHub's Files changed page too", () => {
+  const files = () => Promise.resolve({ files: [], truncated: false });
+  render(
+    <ActionsContext.Provider value={{ files }}>
+      <PullList now={NOW} pulls={[pull()]} />
+    </ActionsContext.Provider>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Details of #1 in weather-station" }));
+  const group = screen.getByRole("group", { name: "Actions for #1 in weather-station" });
+  const link = within(group).getByRole("link", { name: "Review changes" });
+  expect(link.getAttribute("href")).toBe(`${pull().url}/files`);
+  expect(link.classList.contains("review-on-github")).toBe(true);
+  expect(within(group).getByRole("button", { name: "Review changes" }).classList.contains("review-here")).toBe(true);
+});
+
+test("offers no Review changes link when there are no files to read", () => {
+  render(<PullList now={NOW} pulls={[pull({ mergeState: "clean" })]} />);
+  unfold();
+  expect(screen.queryByRole("link", { name: "Review changes" })).toBeNull();
+});
+
 test("has no buttons where nothing can be done", () => {
   render(<PullList now={NOW} pulls={[pull()]} />);
   expect(buttons()).toEqual([]);
