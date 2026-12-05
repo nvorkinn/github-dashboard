@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "preact/hooks";
 import type { Check, CheckState, PullActions, PullRequest } from "../model.ts";
-import { isDependabot, summarize } from "../model.ts";
+import { isRenovate, summarize } from "../model.ts";
 import { findStacks, groupStacks, type StackPlace } from "../stacks.ts";
 import { Ago } from "./Ago.tsx";
 import { AutoMergeButton, ConfirmButton, useAction, useActions } from "./actions.tsx";
@@ -463,7 +463,7 @@ export function shortName(repo: string): string {
 /**
  * What an action that went through changed, shown at once rather than when GitHub is read again. Each holds only as
  * long as what was read doesn't say otherwise: auto-merge until the pull request is read again, a merge until its
- * row goes, and an update of the branch, or a rebase asked of Dependabot, until its head is a new commit.
+ * row goes, and an update of the branch, or a rebase asked of Renovate, until its head is a new commit.
  */
 type Done = {
   of: PullRequest;
@@ -663,7 +663,7 @@ export function PullRow({
  * The buttons for what can be done to a pull request now, and why the last one didn't work. Its changes can be
  * reviewed when the files can be read (`onReview`). With `actions`: auto-merge can be turned on for one that isn't a
  * draft, and off for any; a pull request that is ready can be merged, after a confirmation as that can't be undone;
- * one that is behind its base can have its branch updated; Dependabot can be asked to rebase one of its own. They all
+ * one that is behind its base can have its branch updated; Renovate can be asked to rebase one of its own. They all
  * sit in the one group, which wraps as a whole rather than letting a button land on the states or checks beside it.
  */
 function PullButtons({
@@ -689,13 +689,13 @@ function PullButtons({
   mergesWith?: PullRequest[];
   actions: PullActions | undefined;
   updated: boolean;
-  /** Dependabot was asked to rebase it, and hasn't pushed the rebase yet. */
+  /** Renovate was asked to rebase it, and hasn't pushed the rebase yet. */
   rebaseAsked?: boolean;
   /** What the page is doing for it in the background, which holds the buttons until it is through. */
   running?: BackgroundWhat | undefined;
   onDone: (done: Done) => void;
   /**
-   * Asks Dependabot to rebase it: in the background, saying how it went in the corner of the page and on the card,
+   * Asks Renovate to rebase it: in the background, saying how it went in the corner of the page and on the card,
    * or else gives the task to run here.
    */
   onRebase?: ((pull: PullRequest) => (() => Promise<void>) | undefined) | undefined;
@@ -711,7 +711,7 @@ function PullButtons({
   const together = mergesWith.length + 1;
   const canUpdate = actions !== undefined && pull.mergeState === "behind" && !updated;
   const canAutoMerge = actions !== undefined && (pull.autoMerge || (!pull.draft && !stacked));
-  const canRebase = actions !== undefined && onRebase !== undefined && isDependabot(pull) && !rebaseAsked;
+  const canRebase = actions !== undefined && onRebase !== undefined && isRenovate(pull) && !rebaseAsked;
   if (!onReview && !canMerge && !canUpdate && !canAutoMerge && !canRebase) {
     return null;
   }
@@ -764,7 +764,7 @@ function PullButtons({
           <button
             type="button"
             class="action"
-            title="Comment “@dependabot rebase” so Dependabot rebases it onto its base"
+            title="Label it “rebase” so Renovate rebases it onto its base"
             disabled={busy !== undefined}
             onClick={() => {
               const task = onRebase(pull);

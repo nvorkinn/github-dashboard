@@ -68,7 +68,7 @@ test("has one of every case", () => {
   );
   expect(pulls.some((pull) => pull.draft)).toBe(true);
   expect(pulls.some((pull) => pull.autoMerge)).toBe(true);
-  expect(pulls.some((pull) => pull.author === "dependabot[bot]")).toBe(true);
+  expect(pulls.some((pull) => pull.author === "renovate[bot]")).toBe(true);
   expect(pulls.some((pull) => pull.title.length > 100)).toBe(true);
   expect(pulls.some((pull) => pull.checks.length > 10)).toBe(true);
   // Every project a pull request or run names is one of the projects.
@@ -283,7 +283,7 @@ test("an updated branch runs its checks again, and is then ready to merge", asyn
   dashboard.stop();
 });
 
-test("Dependabot pushes its rebase a moment after being asked, and refuses anyone else's pull request", async () => {
+test("Renovate pushes its rebase a moment after being asked, and refuses anyone else's pull request", async () => {
   const { dashboard, actions, get } = withActions("offline");
   const before = get(131);
   const asking = actions.requestRebase(before);
@@ -296,7 +296,7 @@ test("Dependabot pushes its rebase a moment after being asked, and refuses anyon
 
   const refused = actions.requestRebase(get(61));
   vi.advanceTimersByTime(ACTION_MS);
-  await expect(refused).rejects.toThrow("Only Dependabot's own pull requests can be asked to rebase.");
+  await expect(refused).rejects.toThrow("Only Renovate's own pull requests can be asked to rebase.");
   dashboard.stop();
 });
 

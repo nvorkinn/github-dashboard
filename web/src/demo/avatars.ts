@@ -32,5 +32,5 @@ export const AVATARS = {
   monalisa: person("#ffe3e3", "#e03131"),
   hubot: person("#d3f9d8", "#2f9e44"),
   defunkt: person("#fff3bf", "#e67700"),
-  "dependabot[bot]": bot("#e7f5ff", "#1971c2"),
+  "renovate[bot]": bot("#e7f5ff", "#1971c2"),
 };

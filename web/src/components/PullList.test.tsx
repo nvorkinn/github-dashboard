@@ -598,9 +598,9 @@ test("updating the branch shows until its head is the new commit", async () => {
   expect(screen.getByText("Blocked")).toBeTruthy();
 });
 
-test("asking Dependabot to rebase, with no page below to run it, shows on the card until its head is new", async () => {
+test("asking Renovate to rebase, with no page below to run it, shows on the card until its head is new", async () => {
   const { actions, finish } = fakeActions();
-  const shown = pull({ author: "dependabot[bot]", sha: "old" });
+  const shown = pull({ author: "renovate[bot]", sha: "old" });
   const { rerender } = withActions([shown], actions);
   fireEvent.click(screen.getByRole("button", { name: "Rebase" }));
   expect(actions.requestRebase).toHaveBeenCalledExactlyOnceWith(shown);
@@ -612,7 +612,7 @@ test("asking Dependabot to rebase, with no page below to run it, shows on the ca
   const again = (sha: string) =>
     rerender(
       <ActionsContext.Provider value={{ pulls: actions }}>
-        <PullList now={NOW} pulls={[pull({ author: "dependabot[bot]", sha })]} />
+        <PullList now={NOW} pulls={[pull({ author: "renovate[bot]", sha })]} />
       </ActionsContext.Provider>,
     );
   again("old");

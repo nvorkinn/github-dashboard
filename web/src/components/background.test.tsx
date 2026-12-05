@@ -116,28 +116,28 @@ test("an action on the card replaces what the review left", async () => {
   expect(document.querySelector(".pull-badges")?.textContent).not.toContain("Auto-merge");
 });
 
-test("asks Dependabot to rebase from the card, and says on the page how it went", async () => {
-  const { pulls, rebasing } = setUp(pull({ author: "dependabot[bot]" }));
+test("asks Renovate to rebase from the card, and says on the page how it went", async () => {
+  const { pulls, rebasing } = setUp(pull({ author: "renovate[bot]" }));
   fireEvent.click(screen.getByRole("button", { name: "Rebase" }));
-  expect(await screen.findByText("Asking Dependabot to rebase #1 in weather-station…")).toBeTruthy();
+  expect(await screen.findByText("Asking Renovate to rebase #1 in weather-station…")).toBeTruthy();
   expect((screen.getByRole("button", { name: "Asking…" }) as HTMLButtonElement).disabled).toBe(true);
   await waitFor(() => expect(pulls.requestRebase).toHaveBeenCalledOnce());
   rebasing.resolve();
-  expect(await screen.findByText("Asked Dependabot to rebase #1 in weather-station")).toBeTruthy();
+  expect(await screen.findByText("Asked Renovate to rebase #1 in weather-station")).toBeTruthy();
   expect(document.querySelector(".pull-badges")?.textContent).toContain("Rebase requested");
-  // Asked once is enough until Dependabot pushes the rebase.
+  // Asked once is enough until Renovate pushes the rebase.
   expect(screen.queryByRole("button", { name: "Rebase" })).toBeNull();
 });
 
-test("closes the review when Dependabot is asked to rebase, and keeps a failure on the page", async () => {
-  const { pulls, rebasing } = setUp(pull({ author: "dependabot[bot]" }));
+test("closes the review when Renovate is asked to rebase, and keeps a failure on the page", async () => {
+  const { pulls, rebasing } = setUp(pull({ author: "renovate[bot]" }));
   const review = await openReview();
   fireEvent.click(review.getByRole("button", { name: "Rebase" }));
   expect(screen.queryByRole("dialog")).toBeNull();
   await waitFor(() => expect(pulls.requestRebase).toHaveBeenCalledWith(expect.objectContaining({ number: 1 })));
   rebasing.reject(new Error("GitHub refused: Issue is locked."));
   expect((await screen.findByRole("alert")).textContent).toContain(
-    "Couldn't ask Dependabot to rebase #1 in weather-station: GitHub refused: Issue is locked.",
+    "Couldn't ask Renovate to rebase #1 in weather-station: GitHub refused: Issue is locked.",
   );
   expect(document.querySelector(".action-problem")?.textContent).toBe(
     "Rebase request failed: GitHub refused: Issue is locked.",
@@ -145,7 +145,7 @@ test("closes the review when Dependabot is asked to rebase, and keeps a failure 
   expect(screen.getByRole("button", { name: "Rebase" })).toBeTruthy();
 });
 
-test("offers a rebase only on Dependabot's pull requests", async () => {
+test("offers a rebase only on Renovate's pull requests", async () => {
   setUp(pull({ author: "monalisa" }));
   expect(screen.queryByRole("button", { name: "Rebase" })).toBeNull();
   const review = await openReview();
