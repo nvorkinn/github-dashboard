@@ -4,7 +4,7 @@
   // is out): one daily `chore(deps): update dependencies` PR grouping every manager's updates, major ones included.
   // config:recommended finds the package files itself: package.json and package-lock.json, the Dockerfile,
   // .node-version and the workflows' actions. This file adds only the rule below, for Node's major.
-  extends: ["github>nvorkinn/.github#v1.8.0"],
+  extends: ["github>nvorkinn/.github#v1.9.0"],
   packageRules: [
     {
       // Node's major moves by hand, in .node-version and the Dockerfile's node image together, so the image and CI run
