@@ -192,6 +192,19 @@ test("a pull request is read with its merge state and checks", async () => {
   expect(new Set(calls)).toEqual(new Set(["graphql"]));
 });
 
+test("a pull request from a fork, or from a fork since deleted, says so; one from the repository itself doesn't", async () => {
+  const routes = account("octo/app");
+  withPull(routes, "octo/app", 1, { pull: { head: { ref: "fix", sha: "sha1", repo: { full_name: "someone/app" } } } });
+  withPull(routes, "octo/app", 2, { pull: { head: { ref: "gone", sha: "sha2", repo: null } } });
+  withPull(routes, "octo/app", 3, { pull: { head: { ref: "own", sha: "sha3", repo: { full_name: "octo/app" } } } });
+  const pulls = (await read(routes).result).data.pulls;
+  expect(pulls.map((one) => [one.number, one.fromFork])).toEqual([
+    [1, true],
+    [2, true],
+    [3, undefined],
+  ]);
+});
+
 test("a pull request that closed or went away while being read is left out", async () => {
   const routes = account("octo/app");
   withPull(routes, "octo/app", 1, { pull: { state: "closed" } });

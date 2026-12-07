@@ -510,13 +510,14 @@ export function shortName(repo: string): string {
  */
 type Done = {
   of: PullRequest;
-  what: "autoMergeOn" | "autoMergeOff" | "merged" | "merging" | "updated" | "rebaseAsked";
+  what: "autoMergeOn" | "autoMergeOff" | "merged" | "merging" | "updated" | "rebaseAsked" | "closing" | "closed";
 };
 
 /** What an action left running or done by a review that closed shows on the card, as though done on the card. */
 function doneInBackground(entry: BackgroundEntry | undefined, of: PullRequest): Done | undefined {
   if (!entry || entry.status === "failed") return undefined;
   if (entry.what === "rebase") return entry.status === "done" ? { of, what: "rebaseAsked" } : undefined;
+  if (entry.what === "close") return { of, what: entry.status === "done" ? "closed" : "closing" };
   if (entry.status === "done" && entry.merged) return { of, what: "merged" };
   return { of, what: entry.what === "merge" ? "merging" : "autoMergeOn" };
 }
@@ -650,6 +651,16 @@ export function PullRow({
             <ToneIcon tone="running" />
             Merging
           </span>
+        ) : done?.what === "closed" ? (
+          <span class="chip tone-done">
+            <ToneIcon tone="done" />
+            Closed
+          </span>
+        ) : done?.what === "closing" ? (
+          <span class="chip tone-running">
+            <ToneIcon tone="running" />
+            Closing
+          </span>
         ) : done?.what === "updated" ? (
           <span class="chip tone-running">
             <ToneIcon tone="running" />
@@ -668,7 +679,9 @@ export function PullRow({
         stacked={place?.under !== undefined}
         mergesWith={place?.native && mergesNow(place) ? place.below : []}
         actions={
-          done?.what === "merged" || (inBackground?.status === "running" && inBackground.what !== "rebase")
+          done?.what === "merged" ||
+          done?.what === "closed" ||
+          (inBackground?.status === "running" && inBackground.what !== "rebase")
             ? undefined
             : actions
         }
@@ -959,5 +972,6 @@ function Checks({ checks }: { checks: Check[] }) {
 
 function noticeProblem(entry: BackgroundEntry & { status: "failed" }): string {
   if (entry.what === "rebase") return `Rebase request failed: ${entry.problem}`;
+  if (entry.what === "close") return `Close failed: ${entry.problem}`;
   return entry.what === "merge" ? `Merge failed: ${entry.problem}` : `Auto-merge failed: ${entry.problem}`;
 }

@@ -5,9 +5,12 @@ import { reasonOf } from "./actions.tsx";
 
 /**
  * The pull request actions that carry on after the review or the card that started them: `rebase` asks Renovate
- * to rebase one of its pull requests.
+ * to rebase one of its pull requests, `close` closes one without merging (and perhaps deletes its branch).
  */
-export type BackgroundWhat = "merge" | "autoMerge" | "rebase";
+export type BackgroundWhat = "merge" | "autoMerge" | "rebase" | "close";
+
+/** What a task says when it went through: whether the pull request merged, and anything more, such as a kept branch. */
+export type BackgroundResult = { merged: boolean; note?: string | undefined };
 
 /**
  * One such action: under way, gone through (`merged` when the pull request merged, which turning auto-merge on does
@@ -19,12 +22,16 @@ export type BackgroundEntry = {
   what: BackgroundWhat;
   /** Its notice was closed, or timed out; its card still shows what it did. */
   dismissed?: boolean;
-} & ({ status: "running" } | { status: "done"; merged: boolean } | { status: "failed"; problem: string });
+} & (
+  | { status: "running" }
+  | { status: "done"; merged: boolean; note?: string | undefined }
+  | { status: "failed"; problem: string }
+);
 
 export type Background = {
   /** The latest action on each pull request, by `keyOf`. */
   latest: ReadonlyMap<string, BackgroundEntry>;
-  start(pull: PullRequest, what: BackgroundWhat, task: () => Promise<{ merged: boolean }>): void;
+  start(pull: PullRequest, what: BackgroundWhat, task: () => Promise<BackgroundResult>): void;
   /** Forgets the latest action on the pull request, as one started on its card replaces it. */
   forget(pull: PullRequest): void;
 };
@@ -63,7 +70,7 @@ export function BackgroundProvider({ children }: { children: ComponentChildren }
       Promise.resolve()
         .then(task)
         .then(
-          ({ merged }) => update(id, (entry) => ({ ...entry, status: "done", merged })),
+          ({ merged, note }) => update(id, (entry) => ({ ...entry, status: "done", merged, note })),
           (error: unknown) => update(id, (entry) => ({ ...entry, status: "failed", problem: reasonOf(error) })),
         );
     },
@@ -94,7 +101,10 @@ export function noticeOf(entry: BackgroundEntry): string {
   const subject = subjectOf(entry.pull);
   const words = WORDS[entry.what];
   if (entry.status === "running") return `${words.running(subject)}…`;
-  if (entry.status === "done") return entry.merged ? `Merged ${subject}` : words.done(subject);
+  if (entry.status === "done") {
+    const said = entry.merged ? `Merged ${subject}` : words.done(subject);
+    return entry.note ? `${said}. ${entry.note}` : said;
+  }
   return `${words.failed(subject)}: ${entry.problem}`;
 }
 
@@ -114,6 +124,11 @@ const WORDS: Record<BackgroundWhat, Record<"running" | "done" | "failed", (subje
     done: (subject) => `Asked Renovate to rebase ${subject}`,
     failed: (subject) => `Couldn't ask Renovate to rebase ${subject}`,
   },
+  close: {
+    running: (subject) => `Closing ${subject}`,
+    done: (subject) => `Closed ${subject}`,
+    failed: (subject) => `Couldn't close ${subject}`,
+  },
 };
 
 function BackgroundNotices({ entries, onDismiss }: { entries: BackgroundEntry[]; onDismiss: (id: number) => void }) {
@@ -132,11 +147,13 @@ function BackgroundNotices({ entries, onDismiss }: { entries: BackgroundEntry[];
 }
 
 function BackgroundNotice({ entry, onDismiss }: { entry: BackgroundEntry; onDismiss: (id: number) => void }) {
+  const note = entry.status === "done" ? entry.note : undefined;
   useEffect(() => {
-    if (entry.status !== "done") return;
+    // One with something more to say stays until dismissed, as a failure does.
+    if (entry.status !== "done" || note) return;
     const timer = setTimeout(() => onDismiss(entry.id), DONE_NOTICE_MS);
     return () => clearTimeout(timer);
-  }, [entry.status, entry.id, onDismiss]);
+  }, [entry.status, entry.id, note, onDismiss]);
   return (
     <li class={`background-notice background-${entry.status}`} role={entry.status === "failed" ? "alert" : undefined}>
       <span class="background-text">{noticeOf(entry)}</span>

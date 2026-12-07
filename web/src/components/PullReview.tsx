@@ -7,7 +7,7 @@ import type { ChangedFile, PullFiles, PullRequest } from "../model.ts";
 import { isRenovate, summarize } from "../model.ts";
 import { clampSplitShare, rememberedSplitShare, rememberSplitShare } from "../split_share.ts";
 import { clampTreeWidth, MIN_TREE_WIDTH, rememberedTreeWidth, rememberTreeWidth } from "../tree_width.ts";
-import { AutoMergeButton, ConfirmButton, reasonOf, useAction, useActions } from "./actions.tsx";
+import { AutoMergeButton, ClosePullButton, ConfirmButton, reasonOf, useAction, useActions } from "./actions.tsx";
 import { useBackground } from "./background.tsx";
 import { ExternalLink } from "./ExternalLink.tsx";
 import { fileIcon, folderIcon } from "./file_icons.ts";
@@ -317,6 +317,21 @@ function TreeDivider({
       }}
     />
   );
+}
+
+/**
+ * Why a pull request's branch can't be deleted when it closes, if it can't: a fork's is out of reach, and deleting one
+ * that other open pull requests (such as the ones stacked on it) go into would close them as well. GitHub is asked
+ * again when it closes, so this only saves offering what wouldn't be done.
+ */
+export function keepBranch(pull: PullRequest, others: PullRequest[]): string | undefined {
+  if (pull.fromFork) return "Its branch is in a fork, so it can't be deleted from here.";
+  const based = others.filter((one) => one.repo === pull.repo && one.base === pull.head);
+  if (based.length > 0 || (pull.stack && pull.stack.position < pull.stack.size)) {
+    const numbers = based.map((one) => ` #${one.number}`).join(",");
+    return `Its branch stays: other open pull requests${numbers} are based on it.`;
+  }
+  return undefined;
 }
 
 /** The line between the two sides of a split diff. Drag it, or focus it and use the arrow keys, to give one side more room. */
@@ -629,6 +644,33 @@ export function PullReview({
                 if (enabled) onClose();
               }}
             />
+          )}
+          {actions?.pulls?.close && (
+            <span class="review-merge">
+              <ClosePullButton
+                busy={action.busy === "close"}
+                disabled={!!action.busy || !!done}
+                keepBranch={keepBranch(pull, pulls)}
+                onClose={(deleteBranch) => {
+                  const close = actions.pulls?.close;
+                  if (!close) return;
+                  // Nothing is left to review once it is closed: the review closes at once, and the page below says
+                  // how closing went, and whether its branch was kept.
+                  if (background) {
+                    background.start(pull, "close", async () => {
+                      const { kept } = await close(pull, deleteBranch);
+                      return { merged: false, note: kept };
+                    });
+                    onClose();
+                    return;
+                  }
+                  action.run("close", async () => {
+                    const { kept } = await close(pull, deleteBranch);
+                    setDone(kept ? `Closed. ${kept}` : "Closed");
+                  });
+                }}
+              />
+            </span>
           )}
           <span class="review-merge">
             <ConfirmButton

@@ -76,6 +76,8 @@ export function createDemoDashboard(options: DemoOptions = {}): Dashboard {
   const tweaks = new Map<string, (pull: PullRequest) => PullRequest | undefined>();
   // What the actions did to release runs and projects, applied the same way.
   const edits = noEdits();
+  // The pull requests closed without merging.
+  const closed = new Set<string>();
 
   function setState(next: DashboardState): void {
     state = next;
@@ -191,8 +193,23 @@ export function createDemoDashboard(options: DemoOptions = {}): Dashboard {
       // Renovate takes a moment to see the label and push the rebase.
       later(REBASE_MS, () => newHead(pull));
     },
-    // Only the demo's own Merge takes a pull request off the list.
-    merged: async () => true,
+    async close(pull, deleteBranch) {
+      await pause();
+      closed.add(keyOf(pull));
+      tweak(pull, () => undefined);
+      const based =
+        state.status === "ready"
+          ? state.data.pulls.filter((one) => one.repo === pull.repo && one.base === pull.head)
+          : [];
+      if (deleteBranch && pull.fromFork) return { kept: `Kept its branch ${pull.head}: it is in a fork.` };
+      if (deleteBranch && based.length > 0) {
+        const numbers = based.map((one) => `#${one.number}`).join(", ");
+        return { kept: `Kept its branch ${pull.head}: open pull requests are based on it (${numbers}).` };
+      }
+      return {};
+    },
+    // Only the demo's own Merge and Close take a pull request off the list.
+    merged: async (pull) => !closed.has(`${pull.repo}#${pull.number}`),
   };
 
   function advance(): void {
@@ -220,6 +237,7 @@ export function createDemoDashboard(options: DemoOptions = {}): Dashboard {
     }
     timers.clear();
     tweaks.clear();
+    closed.clear();
     clearEdits(edits);
     setState({ status: "loading" });
   }

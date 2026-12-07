@@ -56,6 +56,8 @@ export type PullRequest = {
    * branch, 2 the one on top of it, and so on. Merging one merges every open one under it as well.
    */
   stack?: PullStackEntry | undefined;
+  /** True when its branch is in another repository (a fork), whose branches the page can't delete. */
+  fromFork?: boolean | undefined;
 };
 
 /** Where a pull request sits in a GitHub stack: the stack's number in its repository, its size, and the place. */
@@ -195,6 +197,12 @@ export type PullActions = {
    * recreates it itself, a little later, pushes it as a new head and takes the label off again.
    */
   requestRebase(pull: PullRequest): Promise<void>;
+  /**
+   * Closes it without merging. With `deleteBranch`, its branch is then deleted as well, as `gh pr close
+   * --delete-branch` does (GitHub has no single call for both), unless it is a fork's, the repository's default
+   * branch or the base of another open pull request. Says why the branch was kept, when it was asked to go and wasn't.
+   */
+  close?(pull: PullRequest, deleteBranch: boolean): Promise<{ kept?: string | undefined }>;
   /** Whether a pull request that is no longer open was merged, rather than closed. */
   merged?(pull: Pick<PullRequest, "repo" | "number">): Promise<boolean>;
   /**

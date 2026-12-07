@@ -179,3 +179,83 @@ export function AutoMergeButton({
     </button>
   );
 }
+
+/**
+ * Closes a pull request without merging, which can't be undone from here: the first click offers closing, closing and
+ * deleting its branch (unless `keepBranch` says why the branch stays), and Cancel, for a few seconds.
+ */
+export function ClosePullButton({
+  busy,
+  disabled,
+  keepBranch,
+  onClose,
+}: {
+  busy: boolean;
+  disabled: boolean;
+  /** Why its branch can't be deleted with it, when it can't. */
+  keepBranch?: string | undefined;
+  onClose: (deleteBranch: boolean) => void;
+}) {
+  const [asking, setAsking] = useState(false);
+  const first = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!asking) {
+      return;
+    }
+    first.current?.focus();
+    const timer = setTimeout(() => setAsking(false), CONFIRM_MS);
+    return () => clearTimeout(timer);
+  }, [asking]);
+
+  if (busy) {
+    return (
+      <button type="button" class="action action-danger" disabled>
+        Closing…
+      </button>
+    );
+  }
+  if (asking) {
+    const choose = (deleteBranch: boolean) => {
+      setAsking(false);
+      onClose(deleteBranch);
+    };
+    return (
+      <>
+        <button
+          ref={first}
+          type="button"
+          class="action action-danger"
+          disabled={disabled}
+          onClick={() => choose(false)}
+        >
+          Confirm close
+        </button>
+        {!keepBranch && (
+          <button
+            type="button"
+            class="action action-danger"
+            title="Closes it, then deletes its branch on GitHub"
+            disabled={disabled}
+            onClick={() => choose(true)}
+          >
+            Close and delete branch
+          </button>
+        )}
+        <button type="button" class="action" onClick={() => setAsking(false)}>
+          Cancel
+        </button>
+      </>
+    );
+  }
+  return (
+    <button
+      type="button"
+      class="action"
+      title={keepBranch ? `Close without merging. ${keepBranch}` : "Close without merging"}
+      disabled={disabled}
+      onClick={() => setAsking(true)}
+    >
+      Close PR
+    </button>
+  );
+}

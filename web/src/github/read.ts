@@ -37,7 +37,8 @@ export type RawPull = {
   html_url: string;
   user: { login: string; avatar_url?: string } | null;
   draft?: boolean;
-  head: { ref: string; sha: string };
+  /** `repo` is null when the fork it came from was deleted. */
+  head: { ref: string; sha: string; repo?: { full_name: string } | null };
   base: { ref: string };
   created_at: string;
   updated_at: string;
@@ -440,6 +441,7 @@ export type GqlPull = {
   headRefName: string;
   baseRefName: string;
   headRefOid: string;
+  isCrossRepository?: boolean;
   createdAt: string;
   updatedAt: string;
   mergeable: string;
@@ -455,7 +457,7 @@ export type GqlPull = {
 
 /** What a GraphQL query asks of a pull request, as the fragment `Pull`. */
 export const PULL = `fragment Pull on PullRequest {
-  id number title url isDraft headRefName baseRefName headRefOid createdAt updatedAt
+  id number title url isDraft headRefName baseRefName headRefOid isCrossRepository createdAt updatedAt
   mergeable mergeStateStatus
   autoMergeRequest { enabledAt }
   commits { totalCount }
@@ -543,7 +545,14 @@ export function pullOf(repo: string, pull: RawPull, checkRuns: RawCheckRun[], st
     commits: pull.commits,
     additions: pull.additions,
     deletions: pull.deletions,
+    ...(fromFork(repo, pull) ? { fromFork: true } : {}),
   };
+}
+
+/** Whether a pull request's branch is in another repository than the one it goes into. */
+function fromFork(repo: string, pull: RawPull): boolean {
+  const head = pull.head.repo;
+  return head === null || (head !== undefined && head.full_name.toLowerCase() !== repo.toLowerCase());
 }
 
 /** A pull request as GitHub's GraphQL API gives it, in the model's words: put into the REST API's shapes first. */
@@ -558,7 +567,12 @@ export function pullFrom(repo: string, pull: GqlPull): PullRequest {
       ...(pull.author.avatarUrl ? { avatar_url: pull.author.avatarUrl } : {}),
     },
     draft: pull.isDraft,
-    head: { ref: pull.headRefName, sha: pull.headRefOid },
+    head: {
+      ref: pull.headRefName,
+      sha: pull.headRefOid,
+      // Only whether it is another repository's is known: named so, or as this one.
+      ...(pull.isCrossRepository === undefined ? {} : { repo: { full_name: pull.isCrossRepository ? "" : repo } }),
+    },
     base: { ref: pull.baseRefName },
     created_at: pull.createdAt,
     updated_at: pull.updatedAt,

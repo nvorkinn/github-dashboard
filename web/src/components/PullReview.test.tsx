@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/pr
 import { afterEach, expect, test, vi } from "vitest";
 import type { ChangedFile } from "../model.ts";
 import { ActionsContext } from "./actions.tsx";
-import { PullReview, treeOrder, usablePatch, wrapsByDefault } from "./PullReview.tsx";
+import { keepBranch, PullReview, treeOrder, usablePatch, wrapsByDefault } from "./PullReview.tsx";
 import { pull } from "./testing.ts";
 
 afterEach(cleanup);
@@ -459,4 +459,54 @@ test("shows an SVG as a picture, with its code a click away", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Show code" }));
   await waitFor(() => expect(container.querySelector(".review-images")).toBeNull());
   expect(screen.getByRole("button", { name: "Show code" }).getAttribute("aria-pressed")).toBe("true");
+});
+
+test("closes a pull request from the review after a confirmation, keeping its branch unless asked", async () => {
+  const initial = pull();
+  const close = vi.fn(async () => ({}));
+  render(
+    <ActionsContext.Provider
+      value={{
+        files: async () => ({ files: [file], truncated: false }),
+        review: {
+          read: async () => ({ pull: initial, description: "", canApprove: true, canMerge: true, reviews: [] }),
+          approve: async () => {},
+        },
+        pulls: { setAutoMerge: vi.fn(), merge: vi.fn(), updateBranch: vi.fn(), requestRebase: vi.fn(), close },
+      }}
+    >
+      <PullReview initial={initial} pulls={[initial]} onClose={() => {}} />
+    </ActionsContext.Provider>,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Close PR" }));
+  expect(close).not.toHaveBeenCalled();
+  expect(screen.getByRole("button", { name: "Close and delete branch" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Confirm close" }));
+  expect((await screen.findByRole("status")).textContent).toBe("Closed");
+  expect(close).toHaveBeenCalledWith(initial, false);
+});
+
+test("offers no Close PR without a way to close", async () => {
+  const initial = pull();
+  render(
+    <ActionsContext.Provider
+      value={{
+        files: async () => ({ files: [file], truncated: false }),
+        pulls: { setAutoMerge: vi.fn(), merge: vi.fn(), updateBranch: vi.fn(), requestRebase: vi.fn() },
+      }}
+    >
+      <PullReview initial={initial} pulls={[initial]} onClose={() => {}} />
+    </ActionsContext.Provider>,
+  );
+  await screen.findByRole("button", { name: "Merge" });
+  expect(screen.queryByRole("button", { name: "Close PR" })).toBeNull();
+});
+
+test("a branch is only offered for deleting when it is the repository's own and nothing else goes into it", () => {
+  const own = pull({ head: "feature" });
+  expect(keepBranch(own, [own])).toBeUndefined();
+  expect(keepBranch(pull({ fromFork: true }), [])).toContain("fork");
+  expect(keepBranch(own, [own, pull({ number: 2, base: "feature" })])).toContain("#2");
+  expect(keepBranch(pull({ stack: { number: 1, size: 3, position: 2 } }), [])).toContain("based on it");
+  expect(keepBranch(pull({ stack: { number: 1, size: 3, position: 3 } }), [])).toBeUndefined();
 });
