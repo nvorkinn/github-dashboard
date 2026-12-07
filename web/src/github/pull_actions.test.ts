@@ -94,6 +94,12 @@ test("auto-merge isn't turned on for a draft, or where the repository doesn't al
   expect(off.dashboard.changed).not.toHaveBeenCalled();
 });
 
+test("says whether the repository allows auto-merge, counting one not read yet as allowed", () => {
+  expect(setUp({}, { autoMergeAllowed: false }).actions.autoMergeAllowed?.(pull())).toBe(false);
+  expect(setUp({}, { autoMergeAllowed: true }).actions.autoMergeAllowed?.(pull())).toBe(true);
+  expect(setUp({}).actions.autoMergeAllowed?.({ repo: "someone/elsewhere" })).toBe(true);
+});
+
 test("GitHub refusing auto-merge says GitHub's reason", async () => {
   const { actions, dashboard } = setUp({ "POST graphql": graphql(["Pull request is in unstable status"]) });
   const failed = actions.setAutoMerge(pull(), true);

@@ -177,6 +177,33 @@ test("turns auto-merge on and off from the review, like the board, closing it wh
   expect(close).toHaveBeenCalledOnce();
 });
 
+test("offers no Auto-merge in the review where the repository doesn't allow it", async () => {
+  const initial = pull();
+  const review = {
+    read: async () => ({ pull: initial, description: "", canApprove: true, canMerge: true, reviews: [] }),
+    approve: async () => {},
+  };
+  render(
+    <ActionsContext.Provider
+      value={{
+        files: async () => ({ files: [file], truncated: false }),
+        review,
+        pulls: {
+          setAutoMerge: vi.fn(),
+          merge: vi.fn(),
+          updateBranch: vi.fn(),
+          requestRebase: vi.fn(),
+          autoMergeAllowed: () => false,
+        },
+      }}
+    >
+      <PullReview initial={initial} pulls={[initial]} onClose={vi.fn()} />
+    </ActionsContext.Provider>,
+  );
+  await screen.findByRole("button", { name: "Merge" });
+  expect(screen.queryByRole("button", { name: "Auto-merge" })).toBeNull();
+});
+
 test("says merged when turning auto-merge on merges at once", async () => {
   const initial = pull();
   render(

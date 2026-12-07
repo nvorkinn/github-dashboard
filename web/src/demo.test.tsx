@@ -88,7 +88,7 @@ test("the page on the demo shows the sample dashboard", async () => {
   unmount();
 });
 
-test("the page on the demo can act on its pull requests, and shows one action failing", async () => {
+test("the page on the demo can act on its pull requests, and offers no auto-merge where it isn't allowed", async () => {
   globalThis.fetch = vi.fn();
   const auth = createAuth();
   installDemo({ onSignIn: () => void auth.start() });
@@ -104,11 +104,8 @@ test("the page on the demo can act on its pull requests, and shows one action fa
     return within(item);
   };
   await screen.findByText("Add a README");
-  fireEvent.click(row("Add a README").getByRole("button", { name: "Auto-merge" }));
-  expect(row("Add a README").getByRole("button", { name: "Turning on…" })).toBeTruthy();
-  expect((await row("Add a README").findByRole("alert", {}, { timeout: 3000 })).textContent).toContain(
-    "Auto-merge is off for this repository",
-  );
+  // recipe-box doesn't allow auto-merge, so its pull request has no button for it.
+  expect(row("Add a README").queryByRole("button", { name: "Auto-merge" })).toBeNull();
 
   fireEvent.click(row("Rework the elevation profile").getByRole("button", { name: "Update branch" }));
   await waitFor(() => expect(row("Rework the elevation profile").queryByText("Behind base")).toBeNull(), {

@@ -54,9 +54,9 @@ export function demoRunActions(dashboard: Dashboard): RunActions | undefined {
  * along every few seconds and then starts over, the way webhook events move the real page. Its actions (see
  * `demoPullActions`) work on the sample data too, after a moment: auto-merge goes on and off, a merged pull request
  * leaves the list, and an updated branch runs its checks again. So do those of `demoRunActions`: an approval moves
- * its run on, a re-run puts the failed jobs back in the queue, and a release or promotion starts a run. Turning
- * auto-merge on in recipe-box is refused, as that repository doesn't allow it, and so is releasing garden-sensors,
- * so the page's way of saying an action failed can be seen.
+ * its run on, a re-run puts the failed jobs back in the queue, and a release or promotion starts a run. recipe-box
+ * doesn't allow auto-merge, so its pull requests offer no Auto-merge button (and turning it on there anyway is
+ * refused). Releasing garden-sensors is refused, so the page's way of saying an action failed can be seen.
  */
 export function createDemoDashboard(options: DemoOptions = {}): Dashboard {
   const stepMs = options.stepMs ?? 3000;
@@ -132,7 +132,7 @@ export function createDemoDashboard(options: DemoOptions = {}): Dashboard {
     return new Promise((resolve) => later(ACTION_MS, resolve));
   }
 
-  function projectOf(pull: PullRequest) {
+  function projectOf(pull: Pick<PullRequest, "repo">) {
     return state.status === "ready" ? state.data.projects.find((one) => one.repo === pull.repo) : undefined;
   }
 
@@ -159,6 +159,8 @@ export function createDemoDashboard(options: DemoOptions = {}): Dashboard {
   }
 
   const actions: PullActions = {
+    autoMergeAllowed: (pull) => projectOf(pull)?.autoMergeAllowed !== false,
+
     async setAutoMerge(pull, enabled) {
       await pause();
       if (enabled && pull.draft) {

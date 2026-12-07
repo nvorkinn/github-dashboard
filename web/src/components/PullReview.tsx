@@ -606,7 +606,7 @@ export function PullReview({
               <Icon name="refresh" /> {action.busy === "rebase" ? "Asking…" : "Rebase"}
             </button>
           )}
-          {actions?.pulls && (pull.autoMerge || !pull.draft) && (
+          {actions?.pulls && (pull.autoMerge || (!pull.draft && actions.pulls.autoMergeAllowed?.(pull) !== false)) && (
             <AutoMergeButton
               pull={pull}
               actions={actions.pulls}

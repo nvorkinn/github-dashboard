@@ -159,7 +159,7 @@ export function sampleData(at: { base: number; frame: number; frameAt: number })
       defaultBranch: "main",
       unreleased: undefined,
       mergeMethod: "merge",
-      // Turning auto-merge on is refused here: the demo's one action that fails.
+      // Auto-merge isn't allowed here, so its pull requests offer no button for it.
       autoMergeAllowed: false,
       promoteWorkflow: undefined,
     },

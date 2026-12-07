@@ -510,6 +510,17 @@ test("offers what can be done now", () => {
   }
 });
 
+test("offers no Auto-merge where the repository doesn't allow it, but still lets one that is on be cancelled", () => {
+  const allowed = vi.fn((_pull: Pick<PullRequest, "repo">) => false);
+  const actions = { ...fakeActions().actions, autoMergeAllowed: allowed };
+  withActions([pull({ mergeState: "clean" })], actions);
+  expect(buttons()).toEqual(["Merge"]);
+  expect(allowed).toHaveBeenCalledWith(expect.objectContaining({ repo: pull().repo }));
+  cleanup();
+  withActions([pull({ mergeState: "blocked", autoMerge: true })], actions);
+  expect(buttons()).toEqual(["Cancel auto-merge"]);
+});
+
 test("merging asks to confirm in place, and goes back to the plain button after a few seconds", () => {
   vi.useFakeTimers();
   try {
