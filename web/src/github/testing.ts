@@ -181,6 +181,7 @@ export async function answerQuery(routes: Routes, query: string): Promise<Respon
       headRefName: one.head.ref,
       baseRefName: one.base.ref,
       headRefOid: one.head.sha,
+      ...(one.head.repo === undefined ? {} : { isCrossRepository: one.head.repo?.full_name !== repo }),
       createdAt: one.created_at,
       updatedAt: one.updated_at,
       mergeable: one.mergeable == null ? "UNKNOWN" : one.mergeable ? "MERGEABLE" : "CONFLICTING",

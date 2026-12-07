@@ -3,7 +3,7 @@ import type { Dashboard, MergeMethod, Project, PullActions, PullRequest } from "
 import { isRenovate, summarize } from "../model.ts";
 import { createApi } from "./api.ts";
 import { pullRequest } from "./read.ts";
-import { ActionError, refusedWith, send as sendWrite, worded } from "./writes.ts";
+import { ActionError, describeAction, refusedWith, send as sendWrite, worded } from "./writes.ts";
 
 export { ActionError };
 
@@ -32,6 +32,14 @@ const ASYNC_MERGE_VERSION = { "X-GitHub-Api-Version": "2026-03-10" };
 /** How often, and for how long, the result of an asynchronous merge is asked for before giving up on waiting. */
 const MERGE_POLL_MS = 1_000;
 const MERGE_WAIT_MS = 90_000;
+
+/** What GitHub answers to closing a pull request: of it, only where its branch is. */
+type ClosedPull = { head?: { ref?: string; repo?: { full_name?: string; default_branch?: string } | null } };
+
+/** A branch's name as a path: each part encoded, the slashes between them kept. */
+function refPath(branch: string): string {
+  return branch.split("/").map(encodeURIComponent).join("/");
+}
 
 /** What GitHub answers about an asynchronous merge: the request and its result. */
 type AsyncMerge = {
@@ -167,6 +175,45 @@ export function createPullActions(
         // A pull request's labels are its issue's; GitHub makes the label if the repository hasn't one yet. Renovate
         // sees it and pushes the rebase itself, which comes back as an event of its own; nothing here changes until then.
         await send(`repos/${pull.repo}/issues/${pull.number}/labels`, "POST", { labels: [REBASE_LABEL] });
+      }),
+
+    close: (pull, deleteBranch) =>
+      worded(async () => {
+        // GitHub closes and deletes a branch in two calls, as `gh pr close --delete-branch` does: neither the REST
+        // API's update of a pull request nor GraphQL's closePullRequest can delete its branch.
+        const response = await send(`repos/${pull.repo}/pulls/${pull.number}`, "PATCH", { state: "closed" });
+        dashboard.changed({ kind: "pull_request", repo: pull.repo, pull: pull.number });
+        if (!deleteBranch) return {};
+        const head = ((await response.json().catch(() => undefined)) as ClosedPull | undefined)?.head;
+        const branch = head?.ref ?? pull.head;
+        const kept = (why: string) => ({ kept: `Kept its branch ${branch}: ${why}.` });
+        if (!head?.repo?.full_name || head.repo.full_name.toLowerCase() !== pull.repo.toLowerCase()) {
+          return kept("it is in a fork");
+        }
+        if (branch === head.repo.default_branch) {
+          return kept("it is the repository's default branch");
+        }
+        // Deleting a branch closes the open pull requests into it, such as the ones stacked on this one.
+        let based: { number: number }[];
+        try {
+          based = await createApi(auth).get<{ number: number }[]>(
+            `repos/${pull.repo}/pulls?state=open&base=${encodeURIComponent(branch)}&per_page=10`,
+          );
+        } catch (error) {
+          return {
+            kept: `Kept its branch ${branch}: couldn't tell whether other pull requests are based on it. ${describeAction(error)}`,
+          };
+        }
+        if (based.length > 0) {
+          const numbers = based.map((one) => `#${one.number}`).join(", ");
+          return kept(`open pull requests are based on it (${numbers})`);
+        }
+        try {
+          await send(`repos/${pull.repo}/git/refs/heads/${refPath(branch)}`, "DELETE", undefined);
+        } catch (error) {
+          return { kept: `Kept its branch ${branch}: deleting it didn't work. ${describeAction(error)}` };
+        }
+        return {};
       }),
 
     merged: (pull) =>

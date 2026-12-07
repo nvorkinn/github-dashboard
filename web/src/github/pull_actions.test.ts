@@ -301,3 +301,74 @@ test("a rebase request GitHub refuses says why", async () => {
     "The GitHub App isn't allowed to do this.",
   );
 });
+
+/** GitHub's answer to closing pull request 1, whose branch is `branch` in `in`, a repository of that default branch. */
+const closed =
+  (branch = "monalisa/change", inRepo: string | null = REPO, defaultBranch = "main") =>
+  () =>
+    Response.json({
+      state: "closed",
+      head: { ref: branch, repo: inRepo === null ? null : { full_name: inRepo, default_branch: defaultBranch } },
+    });
+
+test("closing a pull request updates it to closed, and leaves its branch alone", async () => {
+  const { actions, requests, dashboard } = setUp({ [`PATCH ${PULL}`]: closed() });
+  await expect(actions.close?.(pull(), false)).resolves.toEqual({});
+  expect(requests).toEqual([{ method: "PATCH", path: PULL, body: { state: "closed" } }]);
+  expect(dashboard.changed).toHaveBeenCalledWith({ kind: "pull_request", repo: REPO, pull: 1 });
+});
+
+test("closing and deleting the branch closes first, then deletes the branch's ref once nothing else goes into it", async () => {
+  const { actions, requests } = setUp({
+    [`PATCH ${PULL}`]: closed("monalisa/new #1"),
+    [`repos/${REPO}/pulls?state=open&base=monalisa%2Fnew%20%231&per_page=10`]: [],
+    [`DELETE repos/${REPO}/git/refs/heads/monalisa/new%20%231`]: () => new Response(null, { status: 204 }),
+  });
+  await expect(actions.close?.(pull(), true)).resolves.toEqual({});
+  expect(requests.map((one) => `${one.method} ${one.path}`)).toEqual([
+    `PATCH ${PULL}`,
+    `GET repos/${REPO}/pulls?state=open&base=monalisa%2Fnew%20%231&per_page=10`,
+    `DELETE repos/${REPO}/git/refs/heads/monalisa/new%20%231`,
+  ]);
+});
+
+test.each([
+  ["a fork's", closed("fix", "someone/weather-station"), "Kept its branch fix: it is in a fork."],
+  ["a deleted fork's", closed("fix", null), "Kept its branch fix: it is in a fork."],
+  ["the default branch", closed("main"), "Kept its branch main: it is the repository's default branch."],
+])("%s branch isn't deleted, and closing says why", async (_, answer, kept) => {
+  const { actions, requests } = setUp({ [`PATCH ${PULL}`]: answer });
+  await expect(actions.close?.(pull(), true)).resolves.toEqual({ kept });
+  expect(writes(requests).map((one) => one.method)).toEqual(["PATCH"]);
+});
+
+test("a branch other open pull requests go into isn't deleted: deleting it would close them", async () => {
+  const { actions, requests } = setUp({
+    [`PATCH ${PULL}`]: closed(),
+    [`repos/${REPO}/pulls`]: [{ number: 7 }, { number: 9 }],
+  });
+  await expect(actions.close?.(pull(), true)).resolves.toEqual({
+    kept: "Kept its branch monalisa/change: open pull requests are based on it (#7, #9).",
+  });
+  expect(writes(requests).map((one) => one.method)).toEqual(["PATCH"]);
+});
+
+test("a branch GitHub won't delete leaves the pull request closed, and says why the branch stayed", async () => {
+  const { actions } = setUp({
+    [`PATCH ${PULL}`]: closed(),
+    [`repos/${REPO}/pulls`]: [],
+    [`DELETE repos/${REPO}/git/refs/heads/monalisa/change`]: () =>
+      Response.json({ message: "Cannot delete this protected branch" }, { status: 422 }),
+  });
+  await expect(actions.close?.(pull(), true)).resolves.toEqual({
+    kept: "Kept its branch monalisa/change: deleting it didn't work. GitHub refused: Cannot delete this protected branch.",
+  });
+});
+
+test("GitHub refusing to close says GitHub's reason, and nothing is deleted", async () => {
+  const { actions, requests } = setUp({
+    [`PATCH ${PULL}`]: () => Response.json({ message: "Validation Failed" }, { status: 422 }),
+  });
+  await expect(actions.close?.(pull(), true)).rejects.toThrow("GitHub refused: Validation Failed.");
+  expect(requests).toHaveLength(1);
+});

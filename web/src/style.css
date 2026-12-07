@@ -762,6 +762,13 @@ button.action-confirm:hover:not(:disabled) {
   border-color: var(--done);
 }
 
+/* Confirming a close, which can't be undone either, in the colour of trouble. */
+button.action-danger {
+  color: var(--problem);
+  font-weight: 600;
+  background: color-mix(in srgb, var(--problem) 12%, var(--surface));
+}
+
 .action-problem {
   max-width: 22rem;
   font-size: 0.8125rem;

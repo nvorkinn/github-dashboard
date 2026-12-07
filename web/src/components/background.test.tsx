@@ -24,7 +24,9 @@ function setUp(shown: PullRequest = pull()) {
   const merging = pending<void>();
   const turningOn = pending<{ merged: boolean }>();
   const rebasing = pending<void>();
+  const closing = pending<{ kept?: string }>();
   const pulls = {
+    close: vi.fn((_pull: PullRequest, _deleteBranch: boolean) => closing.promise),
     setAutoMerge: vi.fn((_pull: PullRequest, _enabled: boolean) => turningOn.promise),
     merge: vi.fn((_pull: PullRequest) => merging.promise),
     updateBranch: vi.fn(async (_pull: PullRequest) => {}),
@@ -43,7 +45,7 @@ function setUp(shown: PullRequest = pull()) {
       </BackgroundProvider>
     </ActionsContext.Provider>,
   );
-  return { pulls, merging, turningOn, rebasing };
+  return { pulls, merging, turningOn, rebasing, closing };
 }
 
 async function openReview() {
@@ -150,4 +152,35 @@ test("offers a rebase only on Renovate's pull requests", async () => {
   expect(screen.queryByRole("button", { name: "Rebase" })).toBeNull();
   const review = await openReview();
   expect(review.queryByRole("button", { name: "Rebase" })).toBeNull();
+});
+
+test("closes the review as soon as closing the pull request is confirmed, and says on the page how it went", async () => {
+  const { pulls, closing } = setUp();
+  const review = await openReview();
+  fireEvent.click(await enabled(review.findByRole("button", { name: "Close PR" })));
+  fireEvent.click(review.getByRole("button", { name: "Close and delete branch" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(await screen.findByText("Closing #1 in weather-station…")).toBeTruthy();
+  expect(document.querySelector(".pull-badges")?.textContent).toContain("Closing");
+  await waitFor(() => expect(pulls.close).toHaveBeenCalledWith(expect.objectContaining({ number: 1 }), true));
+  closing.resolve({});
+  expect(await screen.findByText("Closed #1 in weather-station")).toBeTruthy();
+  expect(document.querySelector(".pull-badges")?.textContent).toContain("Closed");
+  expect(screen.queryByRole("button", { name: "Merge" })).toBeNull();
+});
+
+test("a branch kept when the pull request closed is said on the page until dismissed", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    const { closing } = setUp();
+    const review = await openReview();
+    fireEvent.click(await enabled(review.findByRole("button", { name: "Close PR" })));
+    fireEvent.click(review.getByRole("button", { name: "Close and delete branch" }));
+    closing.resolve({ kept: "Kept its branch fix: it is in a fork." });
+    const notice = await screen.findByText("Closed #1 in weather-station. Kept its branch fix: it is in a fork.");
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(notice.isConnected).toBe(true);
+  } finally {
+    vi.useRealTimers();
+  }
 });
