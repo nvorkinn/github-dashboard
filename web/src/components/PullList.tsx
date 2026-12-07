@@ -753,7 +753,10 @@ function PullButtons({
     actions !== undefined && (!stacked || mergesWith.length > 0) && pull.mergeState === "clean" && !pull.draft;
   const together = mergesWith.length + 1;
   const canUpdate = actions !== undefined && pull.mergeState === "behind" && !updated;
-  const canAutoMerge = actions !== undefined && (pull.autoMerge || (!pull.draft && !stacked));
+  // Turning it on is only offered where the repository allows auto-merge; one already on can always be cancelled.
+  const canAutoMerge =
+    actions !== undefined &&
+    (pull.autoMerge || (!pull.draft && !stacked && actions.autoMergeAllowed?.(pull) !== false));
   const canRebase = actions !== undefined && onRebase !== undefined && isRenovate(pull) && !rebaseAsked;
   if (!onReview && !canMerge && !canUpdate && !canAutoMerge && !canRebase) {
     return null;

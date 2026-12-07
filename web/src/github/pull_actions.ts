@@ -52,7 +52,7 @@ export function createPullActions(
   dashboard: Dashboard,
   wait: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 ): PullActions {
-  function projectOf(pull: PullRequest): Pick<Project, "mergeMethod" | "autoMergeAllowed"> {
+  function projectOf(pull: Pick<PullRequest, "repo">): Pick<Project, "mergeMethod" | "autoMergeAllowed"> {
     const state = dashboard.state();
     const found = state.status === "ready" ? state.data.projects.find((one) => one.repo === pull.repo) : undefined;
     return found ?? { mergeMethod: "merge", autoMergeAllowed: true };
@@ -109,6 +109,7 @@ export function createPullActions(
   }
 
   return {
+    autoMergeAllowed: (pull) => projectOf(pull).autoMergeAllowed,
     setAutoMerge: (pull, enabled) =>
       worded(async () => {
         if (enabled && pull.draft) {

@@ -17,6 +17,7 @@ test("outside the demo the actions are GitHub's, whatever the demo flag says", a
     const auth = createAuth();
     const actions = await makeActions(auth, await makeDashboard(auth, demo), demo);
     expect(Object.keys(actions.pulls ?? {}).sort()).toEqual([
+      "autoMergeAllowed",
       "merge",
       "merged",
       "requestRebase",

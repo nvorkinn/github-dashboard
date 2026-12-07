@@ -197,6 +197,11 @@ export type PullActions = {
   requestRebase(pull: PullRequest): Promise<void>;
   /** Whether a pull request that is no longer open was merged, rather than closed. */
   merged?(pull: Pick<PullRequest, "repo" | "number">): Promise<boolean>;
+  /**
+   * Whether its repository allows auto-merge, as read with the project. Left out, or when the project isn't read,
+   * it counts as allowed: GitHub then says.
+   */
+  autoMergeAllowed?(pull: Pick<PullRequest, "repo">): boolean;
 };
 
 /** Renovate's logins: GitHub's REST API and the page call it `renovate[bot]`, GraphQL plain `renovate`. */
