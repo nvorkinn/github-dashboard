@@ -1,4 +1,4 @@
-import { PROMOTE_WORKFLOW } from "../../shared/runs.ts";
+import { BETA_INPUT, PROMOTE_WORKFLOW } from "../../shared/runs.ts";
 import {
   readWorkflowBlob,
   releasePaths,
@@ -51,6 +51,8 @@ export type Definitions = {
   releaseWorkflows(repo: string): ReleaseWorkflow[];
   /** The id of the repository's active Promote workflow, if it has one. */
   promoteWorkflow(repo: string): number | undefined;
+  /** Whether the repository's Promote workflow takes a `beta` input: its releases go out as betas first. */
+  promotesBeta(repo: string): boolean;
 };
 
 type Repo = {
@@ -236,6 +238,10 @@ export function createDefinitions(options: {
 
     promoteWorkflow(repo) {
       return repos.get(repo)?.workflows.find((one) => one.active && one.path === PROMOTE_WORKFLOW)?.id;
+    },
+
+    promotesBeta(repo) {
+      return repos.get(repo)?.files.get(PROMOTE_WORKFLOW)?.blob.inputs.includes(BETA_INPUT) ?? false;
     },
   };
 }

@@ -196,7 +196,8 @@ data: {"kind":"pull_request","repo":"nvorkinn/github-dashboard","action":"synchr
   another failed check on the same commit), which the page then doesn't show twice.
 - `releases` comes right after `hello`, and again whenever more than one run changed or what the relay knows of a
   repository did: everything the relay knows of release runs (see "Release runs in the relay"),
-  `{"configured":true,"projects":{"owner/name":{"promoteWorkflow":123}},"runs":[...]}`. `configured` is false, and the
+  `{"configured":true,"projects":{"owner/name":{"promoteWorkflow":123}},"runs":[...]}`, with `"beta":true` beside
+  `promoteWorkflow` when that workflow takes a `beta` input (see "Beta releases"). `configured` is false, and the
   rest empty, for a relay that can't read GitHub. The lists are complete: a run that isn't in `runs` is gone.
 - `run` comes when one release run changed, or started: that run, whole, as it is in `runs`. It has the run's state,
   its jobs and, as `graph`, the jobs of its workflow file with which waits for which and the run's jobs placed on
@@ -231,6 +232,20 @@ itself: without the relay set up to read GitHub, it shows no release runs. A rep
 its workflows goes by their names instead: the ones that say release, promote or deploy. Once one file is marked,
 names no longer count there. A workflow GitHub runs by itself, such as "pages build and deployment", has no file and
 is never shown.
+
+### Beta releases
+
+A project's Release button publishes the next minor version (v1.3.0) of the default branch, and Promote starts its
+`.github/workflows/promote.yml` with that release as the `tag` input. A project whose `promote.yml` takes a `beta`
+input instead releases betas first, and gets two other buttons:
+
+- **Create beta** publishes the next minor version with `-beta` (v1.3.0-beta) as a pre-release that never becomes the
+  latest release. The version counts betas too: after v1.3.0-beta comes v1.4.0-beta, promoted or not.
+- **Promote to prod** asks, naming the newest beta (by version, then beta number: v1.3.0-beta.2 is after
+  v1.3.0-beta), then starts `promote.yml` with it as `beta`. The workflow makes the stable release (v1.3.0) itself.
+  It is refused when that beta's stable release exists already.
+
+Nothing is set per project: the relay reads the input names from `promote.yml` with the rest of the workflow files.
 
 ### Release runs in the relay
 

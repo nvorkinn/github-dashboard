@@ -1,7 +1,7 @@
-import { approval, PROMOTE_WORKFLOW, type RawPendingDeployment } from "../../../shared/runs.ts";
+import { approval, BETA_INPUT, PROMOTE_WORKFLOW, type RawPendingDeployment } from "../../../shared/runs.ts";
 import type { Auth } from "../auth.ts";
 import type { Dashboard, Project, RunActions } from "../model.ts";
-import { RELEASE_TAG } from "../model.ts";
+import { BETA_TAG, RELEASE_TAG } from "../model.ts";
 import { type Api, createApi, GitHubError } from "./api.ts";
 import { ActionError, send as sendWrite, worded } from "./writes.ts";
 
@@ -109,10 +109,13 @@ export function createRunActions(auth: Auth, dashboard: Pick<Dashboard, "changed
         if (plan.tag !== tag) {
           throw new ActionError(`The next release is ${plan.tag} now, not ${tag}. Refresh the dashboard.`);
         }
-        // Without a target, GitHub makes the tag at the head of the default branch; it writes the notes itself.
+        // Without a target, GitHub makes the tag at the head of the default branch; it writes the notes itself. A
+        // beta is a pre-release that never becomes the latest release, which is the stable one.
         await send(
           `repos/${project.repo}/releases`,
-          { tag_name: tag, generate_release_notes: true, draft: false, prerelease: false },
+          project.betaReleases
+            ? { tag_name: tag, generate_release_notes: true, draft: false, prerelease: true, make_latest: "false" }
+            : { tag_name: tag, generate_release_notes: true, draft: false, prerelease: false },
           "Contents",
         );
         // The tag starts the project's release workflow, whose run shows once the relay hears of it.
@@ -120,10 +123,31 @@ export function createRunActions(auth: Auth, dashboard: Pick<Dashboard, "changed
       });
     },
 
+    async nextPromotion(project) {
+      let tag = "";
+      await act(async () => {
+        const releases = await api.list<RawRelease>(`repos/${project.repo}/releases`);
+        const beta = latestBeta(releases.filter((one) => !one.draft).map((one) => one.tag_name));
+        if (beta === undefined) {
+          throw new ActionError("There is no beta release to promote. Create a beta first.");
+        }
+        const stable = stableOf(beta);
+        if (releases.some((one) => one.tag_name === stable)) {
+          throw new ActionError(`${beta} is out as ${stable} already. Create a new beta to promote.`);
+        }
+        tag = beta;
+      });
+      return tag;
+    },
+
     promote(project, tag) {
       return act(async () => {
-        if (!RELEASE_TAG.test(tag)) {
-          throw new ActionError("Only a release tag like v1.2.3 can be promoted.");
+        if (project.betaReleases ? !BETA_TAG.test(tag) : !RELEASE_TAG.test(tag)) {
+          throw new ActionError(
+            project.betaReleases
+              ? "Only a beta release tag like v1.2.3-beta can be promoted."
+              : "Only a release tag like v1.2.3 can be promoted.",
+          );
         }
         const path = `repos/${project.repo}`;
         const workflow =
@@ -139,7 +163,8 @@ export function createRunActions(auth: Auth, dashboard: Pick<Dashboard, "changed
         // A workflow is started on a branch, which has to be named: the default one, asked for only now.
         const { default_branch: ref } = await api.get<{ default_branch: string }>(path);
         // The workflow checks the rest itself, such as that dev has the release, before it asks for an approval.
-        await send(`${path}/actions/workflows/${workflow.id}/dispatches`, { ref, inputs: { tag } }, "Actions");
+        const inputs = project.betaReleases ? { [BETA_INPUT]: tag } : { tag };
+        await send(`${path}/actions/workflows/${workflow.id}/dispatches`, { ref, inputs }, "Actions");
       });
     },
   };
@@ -148,7 +173,8 @@ export function createRunActions(auth: Auth, dashboard: Pick<Dashboard, "changed
 /** The tag the project's next release gets, after checking that no tag of that name exists already. */
 async function planRelease(api: Api, project: Project): Promise<{ previous: string | undefined; tag: string }> {
   const releases = (await api.list<RawRelease>(`repos/${project.repo}/releases`)).filter((one) => !one.draft);
-  const plan = nextTag(releases.map((one) => one.tag_name));
+  const next = nextTag(releases.map((one) => one.tag_name));
+  const plan = project.betaReleases ? { ...next, tag: `${next.tag}-beta` } : next;
   // A tag left over from somewhere else may point at an older commit, which the release would then be of.
   if (await gone(api.get(`repos/${project.repo}/git/ref/tags/${encodeURIComponent(plan.tag)}`))) {
     throw new ActionError(`Tag ${plan.tag} already exists. Resolve it on GitHub before releasing.`);
@@ -205,4 +231,25 @@ function compare(a: number[], b: number[]): number {
     }
   }
   return 0;
+}
+
+/** The newest of these beta release tags (v1.2.3-beta, v1.2.3-beta.2), by version and then beta number. */
+export function latestBeta(tags: string[]): string | undefined {
+  let best: { tag: string; key: number[] } | undefined;
+  for (const tag of tags) {
+    const match = BETA_TAG.exec(tag);
+    if (!match) {
+      continue;
+    }
+    const key = [Number(match[1]), Number(match[2]), Number(match[3]), Number(match[4] ?? 1)];
+    if (!best || compare(key, best.key) > 0) {
+      best = { tag, key };
+    }
+  }
+  return best?.tag;
+}
+
+/** The stable release a beta becomes: v1.2.3 of v1.2.3-beta.2. */
+export function stableOf(beta: string): string {
+  return beta.replace(/-beta(\.\d+)?$/, "");
 }

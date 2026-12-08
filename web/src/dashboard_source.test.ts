@@ -26,6 +26,7 @@ test("outside the demo the actions are GitHub's, whatever the demo flag says", a
       "updateBranch",
     ]);
     expect(Object.keys(actions.runs ?? {}).sort()).toEqual([
+      "nextPromotion",
       "nextRelease",
       "promote",
       "release",

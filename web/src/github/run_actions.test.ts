@@ -3,7 +3,7 @@ import { PROMOTE_WORKFLOW } from "../../../shared/runs.ts";
 import type { Auth } from "../auth.ts";
 import { project, run } from "../components/testing.ts";
 import type { Approval, Job } from "../model.ts";
-import { APPROVED_COMMENT, createRunActions, nextTag, REJECTED_COMMENT } from "./run_actions.ts";
+import { APPROVED_COMMENT, createRunActions, latestBeta, nextTag, REJECTED_COMMENT, stableOf } from "./run_actions.ts";
 import { describeAction } from "./writes.ts";
 
 type Sent = { method: string; path: string; body: unknown };
@@ -322,6 +322,87 @@ test.each([
   const { actions, sent } = setUp(promoteRoutes(more));
   await expect(actions.promote(which, tag)).rejects.toThrow(message);
   expect(sent()).toEqual([]);
+});
+
+const beta = project({ promoteWorkflow: 31, betaReleases: true });
+const betaRoutes = (more: Record<string, unknown> = {}) => ({
+  [`GET ${RELEASES}`]: [
+    { tag_name: "beta", draft: false },
+    { tag_name: "v2.93.0-beta", draft: false },
+    { tag_name: "v2.92.1", draft: false },
+    { tag_name: "v2.92.1-beta", draft: false },
+    { tag_name: "v2.91.0", draft: false },
+  ],
+  [`POST ${RELEASES}`]: { id: 1, tag_name: "v2.94.0-beta" },
+  [`GET repos/${REPO}/actions/workflows/31`]: { id: 31, path: PROMOTE_WORKFLOW, state: "active" },
+  [`GET ${RELEASES}/tags/v2.93.0-beta`]: { tag_name: "v2.93.0-beta" },
+  [`GET repos/${REPO}`]: { default_branch: "main" },
+  [`POST repos/${REPO}/actions/workflows/31/dispatches`]: () => new Response(null, { status: 204 }),
+  ...more,
+});
+
+test("a project that releases betas creates the next minor as a beta pre-release, never the latest", async () => {
+  const { actions, sent, asked } = setUp(betaRoutes());
+  // Above every version, betas too; the rolling `beta` release is no version.
+  expect(await actions.nextRelease(beta)).toBe("v2.94.0-beta");
+  expect(asked.at(-1)?.path).toBe(`repos/${REPO}/git/ref/tags/v2.94.0-beta`);
+  await actions.release(beta, "v2.94.0-beta");
+  expect(sent()).toEqual([
+    {
+      method: "POST",
+      path: RELEASES,
+      body: {
+        tag_name: "v2.94.0-beta",
+        generate_release_notes: true,
+        draft: false,
+        prerelease: true,
+        make_latest: "false",
+      },
+    },
+  ]);
+});
+
+test("Promote to prod picks the newest beta and starts Promote with it as its beta input", async () => {
+  const { actions, sent } = setUp(betaRoutes());
+  expect(await actions.nextPromotion(beta)).toBe("v2.93.0-beta");
+  await actions.promote(beta, "v2.93.0-beta");
+  expect(sent()).toEqual([
+    {
+      method: "POST",
+      path: `repos/${REPO}/actions/workflows/31/dispatches`,
+      body: { ref: "main", inputs: { beta: "v2.93.0-beta" } },
+    },
+  ]);
+  await expect(actions.promote(beta, "v2.93.0")).rejects.toThrow(
+    "Only a beta release tag like v1.2.3-beta can be promoted.",
+  );
+});
+
+test("Promote to prod says so when the newest beta is out already, or there is none", async () => {
+  const promoted = setUp(
+    betaRoutes({
+      [`GET ${RELEASES}`]: [
+        { tag_name: "v2.92.1", draft: false },
+        { tag_name: "v2.92.1-beta", draft: false },
+      ],
+    }),
+  );
+  await expect(promoted.actions.nextPromotion(beta)).rejects.toThrow(
+    "v2.92.1-beta is out as v2.92.1 already. Create a new beta to promote.",
+  );
+  const none = setUp(betaRoutes({ [`GET ${RELEASES}`]: [{ tag_name: "v1.0.0", draft: false }] }));
+  await expect(none.actions.nextPromotion(beta)).rejects.toThrow(
+    "There is no beta release to promote. Create a beta first.",
+  );
+});
+
+test("the newest beta goes by version, then beta number; its stable release drops the -beta", () => {
+  expect(latestBeta(["v1.2.0-beta", "v1.2.0-beta.3", "v1.2.0-beta.2", "v1.10.0", "beta", "v1.1.9-beta.9"])).toBe(
+    "v1.2.0-beta.3",
+  );
+  expect(latestBeta(["v1.2.0", "dev"])).toBeUndefined();
+  expect(stableOf("v1.2.0-beta")).toBe("v1.2.0");
+  expect(stableOf("v1.2.0-beta.3")).toBe("v1.2.0");
 });
 
 test("GitHub's refusals are said in words for the user", async () => {

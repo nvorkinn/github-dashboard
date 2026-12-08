@@ -118,6 +118,7 @@ export function sampleData(at: { base: number; frame: number; frameAt: number })
       mergeMethod: "merge",
       autoMergeAllowed: true,
       promoteWorkflow: undefined,
+      betaReleases: false,
     },
     {
       repo: `${OWNER}/trail-maps`,
@@ -130,7 +131,9 @@ export function sampleData(at: { base: number; frame: number; frameAt: number })
       unreleased: { commits: 0, pulls: 0 },
       mergeMethod: "squash",
       autoMergeAllowed: true,
-      promoteWorkflow: undefined,
+      promoteWorkflow: 32,
+      // Releases betas first: Create beta and Promote to prod.
+      betaReleases: true,
     },
     {
       repo: `${OWNER}/home-ledger`,
@@ -148,6 +151,7 @@ export function sampleData(at: { base: number; frame: number; frameAt: number })
       mergeMethod: "rebase",
       autoMergeAllowed: true,
       promoteWorkflow: 31,
+      betaReleases: false,
     },
     {
       repo: `${OWNER}/recipe-box`,
@@ -162,6 +166,7 @@ export function sampleData(at: { base: number; frame: number; frameAt: number })
       // Auto-merge isn't allowed here, so its pull requests offer no button for it.
       autoMergeAllowed: false,
       promoteWorkflow: undefined,
+      betaReleases: false,
     },
     {
       repo: `${OWNER}/garden-sensors`,
@@ -179,6 +184,7 @@ export function sampleData(at: { base: number; frame: number; frameAt: number })
       mergeMethod: "merge",
       autoMergeAllowed: true,
       promoteWorkflow: undefined,
+      betaReleases: false,
     },
   ];
 

@@ -306,7 +306,7 @@ export async function readEverything(auth: Auth, options: EverythingOptions = {}
       if (hidden.has(repo)) {
         const barePulls = bare.get(repo) ?? before?.barePulls;
         return {
-          project: { ...project(raw, latestRelease, settingsOf(raw), before?.promoteWorkflow), barePulls },
+          project: { ...project(raw, latestRelease, settingsOf(raw), before), barePulls },
           pulls: [],
         };
       }
@@ -335,7 +335,7 @@ export async function readEverything(auth: Auth, options: EverythingOptions = {}
           failed.add(repo);
         }
       }
-      return { project: project(raw, latestRelease, settingsOf(raw), before?.promoteWorkflow, unreleased), pulls };
+      return { project: project(raw, latestRelease, settingsOf(raw), before, unreleased), pulls };
     }),
   );
   return {

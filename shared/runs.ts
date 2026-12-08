@@ -98,6 +98,13 @@ export const RECENT_RELEASES = 5;
 // The workflow a project's Promote button starts: it deploys a release that dev already has to production.
 export const PROMOTE_WORKFLOW = ".github/workflows/promote.yml";
 
+/**
+ * The input of a Promote workflow that takes a beta release (v1.2.3-beta) and makes the stable one (v1.2.3) from it.
+ * A project whose Promote takes it releases betas: Release makes the next version with `-beta`, Promote picks the beta.
+ * Without it, Promote takes a `tag` input: the plain release to deploy.
+ */
+export const BETA_INPUT = "beta";
+
 export type RawWorkflow = { id: number; name: string; state: string; path?: string };
 
 export type RawRun = {
@@ -300,7 +307,15 @@ export type ReleasesSnapshot = {
   /** Whether the relay can read GitHub at all. Without that it knows of no release runs. */
   configured: boolean;
   /** Per repository (`owner/name`) the relay has read. */
-  projects: Record<string, { /** The id of its active Promote workflow, when it has one. */ promoteWorkflow?: number }>;
+  projects: Record<
+    string,
+    {
+      /** The id of its active Promote workflow, when it has one. */
+      promoteWorkflow?: number;
+      /** True when that workflow takes a beta release (`BETA_INPUT`). */
+      beta?: true;
+    }
+  >;
   /** Per release workflow: the runs still going, and the last one that finished. */
   runs: ReleaseRun[];
 };
