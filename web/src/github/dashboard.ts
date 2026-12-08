@@ -156,8 +156,12 @@ export function createDashboard(auth: Auth, options: DashboardOptions = {}): Das
     const shown = new Set(data.projects.map((one) => one.repo).filter((repo) => !hiddenNow.has(repo)));
     return {
       projects: data.projects.map((one) => {
-        const promoteWorkflow = shown.has(one.repo) ? relayed.projects[one.repo]?.promoteWorkflow : undefined;
-        return one.promoteWorkflow === promoteWorkflow ? one : { ...one, promoteWorkflow };
+        const relayedOne = shown.has(one.repo) ? relayed.projects[one.repo] : undefined;
+        const promoteWorkflow = relayedOne?.promoteWorkflow;
+        const betaReleases = relayedOne?.beta === true;
+        return one.promoteWorkflow === promoteWorkflow && one.betaReleases === betaReleases
+          ? one
+          : { ...one, promoteWorkflow, betaReleases };
       }),
       pulls: data.pulls,
       releases: relayed.runs

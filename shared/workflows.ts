@@ -127,24 +127,35 @@ export type WorkflowBlob = {
   name: string | undefined;
   /** Its jobs; undefined when the text isn't a workflow this can read. */
   jobs: WorkflowJob[] | undefined;
+  /** The names of the inputs a run by hand (`workflow_dispatch`) takes, in the file's order. */
+  inputs: string[];
 };
 
 /** Reads a workflow file's text. A text that isn't a workflow has no mark, name or jobs. */
 export function readWorkflowBlob(text: string): WorkflowBlob {
   let name: string | undefined;
   let jobs: WorkflowJob[] | undefined;
+  let inputs: string[] = [];
   try {
     const workflow = parseYaml(text);
     name = isMap(workflow) && typeof workflow.name === "string" ? workflow.name : undefined;
+    inputs = dispatchInputs(isMap(workflow) ? workflow.on : undefined);
   } catch {
-    // No name, then.
+    // No name or inputs, then.
   }
   try {
     jobs = workflowJobs(text);
   } catch {
     // No graph, then.
   }
-  return { marked: RELEASE_MARK.test(text), name, jobs };
+  return { marked: RELEASE_MARK.test(text), name, jobs, inputs };
+}
+
+/** The input names under `on.workflow_dispatch.inputs`. */
+function dispatchInputs(on: Yaml | undefined): string[] {
+  const dispatch = isMap(on) ? on.workflow_dispatch : undefined;
+  const inputs = isMap(dispatch) ? dispatch.inputs : undefined;
+  return isMap(inputs) ? Object.keys(inputs) : [];
 }
 
 /**

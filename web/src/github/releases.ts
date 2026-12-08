@@ -170,7 +170,9 @@ export function releasesSnapshot(value: unknown): ReleasesSnapshot | undefined {
   const projects: ReleasesSnapshot["projects"] = {};
   for (const [repo, one] of Object.entries(value.projects)) {
     const promoteWorkflow = isRecord(one) ? one.promoteWorkflow : undefined;
-    projects[repo] = typeof promoteWorkflow === "number" ? { promoteWorkflow } : {};
+    const beta = isRecord(one) && one.beta === true;
+    projects[repo] =
+      typeof promoteWorkflow === "number" ? (beta ? { promoteWorkflow, beta: true } : { promoteWorkflow }) : {};
   }
   return { configured: value.configured, projects, runs };
 }

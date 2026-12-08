@@ -97,6 +97,11 @@ export type Project = {
   /** The id of its active Promote workflow (`PROMOTE_WORKFLOW`), when it has one. */
   promoteWorkflow: number | undefined;
   /**
+   * Whether it releases betas first: its Promote workflow takes a beta release (`BETA_INPUT`). Then Release becomes
+   * Create beta, which tags the next version with `-beta`, and Promote to prod makes the stable release of a beta.
+   */
+  betaReleases: boolean;
+  /**
    * Of a hidden project only: its open pull requests, bare (number, title, link), newest first. Read with the list of
    * projects, so they are only as fresh as the last read of everything. Undefined while not read yet.
    */
@@ -287,17 +292,24 @@ export type RunActions = {
   nextRelease(project: Project): Promise<string>;
   /** Publishes a release of the default branch with this tag and the notes GitHub writes for it. */
   release(project: Project, tag: string): Promise<void>;
-  /** Starts the project's Promote workflow for this release tag. */
+  /** The beta release Promote to prod would make stable: the newest one, if it isn't stable already. */
+  nextPromotion(project: Project): Promise<string>;
+  /** Starts the project's Promote workflow for this release tag (a beta, for a project that releases betas). */
   promote(project: Project, tag: string): Promise<void>;
 };
 
 /** A release tag that Promote takes: a plain version with its `v`, such as v1.2.3. */
 export const RELEASE_TAG = /^v\d+\.\d+\.\d+$/;
 
+/** A beta release tag that a beta project's Promote takes: v1.2.3-beta, or v1.2.3-beta.2 for a second beta. */
+export const BETA_TAG = /^v(\d+)\.(\d+)\.(\d+)-beta(?:\.(\d+))?$/;
+
 /** The release the project's Promote button offers: its latest, if it has a Promote workflow and such a tag. */
 export function promoteTag(project: Project): string | undefined {
   const tag = project.latestRelease?.tag;
-  return project.promoteWorkflow !== undefined && tag !== undefined && RELEASE_TAG.test(tag) ? tag : undefined;
+  return project.promoteWorkflow !== undefined && !project.betaReleases && tag !== undefined && RELEASE_TAG.test(tag)
+    ? tag
+    : undefined;
 }
 
 /** GitHub's comparison of the latest release with the default branch: the changes that would go out next. */

@@ -118,6 +118,7 @@ test("projects are the installations' repositories, without archived ones, the l
       unreleased: { commits: 4, pulls: 2 },
       mergeMethod: "squash",
       autoMergeAllowed: false,
+      betaReleases: false,
     },
     {
       repo: "octo/old",
@@ -131,6 +132,7 @@ test("projects are the installations' repositories, without archived ones, the l
       unreleased: undefined,
       mergeMethod: "merge",
       autoMergeAllowed: true,
+      betaReleases: false,
     },
     expect.objectContaining({ repo: "acme/empty", pushedAt: undefined }),
   ]);

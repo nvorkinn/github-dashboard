@@ -144,8 +144,15 @@ test("a workflow file says its name, its jobs and whether it is marked as a rele
   // The mark is a comment line of its own, in any case.
   expect(readWorkflowBlob("jobs:\n  a:\n    runs-on: x # dashboard: release\n").marked).toBe(false);
   expect(readWorkflowBlob("  #  Dashboard: Release  \njobs:\n  a:\n    runs-on: x\n").marked).toBe(true);
+  // The inputs a run by hand takes.
+  expect(
+    readWorkflowBlob(
+      "on:\n  push:\n  workflow_dispatch:\n    inputs:\n      beta:\n        type: string\njobs:\n  a:\n    runs-on: x\n",
+    ).inputs,
+  ).toEqual(["beta"]);
+  expect(readWorkflowBlob("on: [push]\njobs:\n  a:\n    runs-on: x\n").inputs).toEqual([]);
   // A text that isn't a workflow has no name or jobs.
-  expect(readWorkflowBlob("not: [a workflow")).toEqual({ marked: false, name: undefined, jobs: undefined });
+  expect(readWorkflowBlob("not: [a workflow")).toEqual({ marked: false, name: undefined, jobs: undefined, inputs: [] });
 });
 
 const file = (path: string, text: string) => ({ path, blob: readWorkflowBlob(text) });

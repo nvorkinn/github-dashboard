@@ -49,7 +49,10 @@ export function createReleases(options: {
       projects: Object.fromEntries(
         definitions.repos().map((repo) => {
           const promoteWorkflow = definitions.promoteWorkflow(repo);
-          return [repo, promoteWorkflow === undefined ? {} : { promoteWorkflow }];
+          if (promoteWorkflow === undefined) {
+            return [repo, {}];
+          }
+          return [repo, definitions.promotesBeta(repo) ? { promoteWorkflow, beta: true } : { promoteWorkflow }];
         }),
       ),
       runs: runs.all(),

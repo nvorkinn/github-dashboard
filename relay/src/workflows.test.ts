@@ -48,6 +48,8 @@ test("reads every repository's workflow files at the start: the release ones, th
   expect(definitions.isRelease(REPO, ".github/workflows/ci.yml")).toBe(false);
   expect(definitions.releaseWorkflows(REPO)).toEqual([{ id: 1, path: ".github/workflows/release.yml" }]);
   expect(definitions.promoteWorkflow(REPO)).toBe(3);
+  // Its file isn't there to say it takes a beta.
+  expect(definitions.promotesBeta(REPO)).toBe(false);
   const release = definitions.definition(REPO, ".github/workflows/release.yml");
   expect(release?.name).toBe("Release");
   expect(release?.jobs?.map((job) => [job.key, job.needs])).toEqual([
@@ -74,6 +76,18 @@ test("a repository that marks none of its files goes by their names, and a disab
   expect(definitions.isRelease(REPO, ".github/workflows/ci.yml")).toBe(true);
   expect(definitions.releaseWorkflows(REPO)).toEqual([{ id: 2, path: ".github/workflows/ci.yml" }]);
   expect(definitions.promoteWorkflow(REPO)).toBeUndefined();
+});
+
+test("a Promote workflow that takes a beta input makes the repository one that releases betas", async () => {
+  const github = countdown();
+  github.routes[FOLDER] = [file("release.yml", "r1"), file("promote.yml", "p1")];
+  github.routes[`repos/${REPO}/git/blobs/p1`] = blob(
+    "name: Promote\non:\n  workflow_dispatch:\n    inputs:\n      beta:\n        required: true\njobs:\n  a:\n    runs-on: x\n",
+  );
+  const definitions = createDefinitions({ app: github.app });
+  await definitions.load();
+  expect(definitions.promoteWorkflow(REPO)).toBe(3);
+  expect(definitions.promotesBeta(REPO)).toBe(true);
 });
 
 test("a push to the default branch reads the folder again, and only the files that changed", async () => {

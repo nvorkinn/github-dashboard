@@ -324,7 +324,7 @@ export function project(
   repo: RawRepo,
   latestRelease: Project["latestRelease"],
   settings: MergeSettings,
-  promoteWorkflow: Project["promoteWorkflow"],
+  promote: Pick<Project, "promoteWorkflow" | "betaReleases"> | undefined,
   unreleased: Project["unreleased"] = undefined,
 ): Project {
   return {
@@ -338,7 +338,8 @@ export function project(
     unreleased: latestRelease ? unreleased : undefined,
     mergeMethod: settings.mergeMethod,
     autoMergeAllowed: settings.autoMergeAllowed,
-    promoteWorkflow,
+    promoteWorkflow: promote?.promoteWorkflow,
+    betaReleases: promote?.betaReleases ?? false,
   };
 }
 

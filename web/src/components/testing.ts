@@ -20,6 +20,7 @@ export function fakeRunActions() {
     rerunJob: vi.fn(async (_run: ReleaseRun, _job: Job) => {}),
     nextRelease: vi.fn(async (_project: Project) => "v1.3.0"),
     release: vi.fn(async (_project: Project, _tag: string) => {}),
+    nextPromotion: vi.fn(async (_project: Project) => "v1.3.0-beta"),
     promote: vi.fn(async (_project: Project, _tag: string) => {}),
   } satisfies RunActions;
 }
@@ -81,6 +82,7 @@ export function project(fields: Partial<Project> = {}): Project {
     mergeMethod: "merge",
     autoMergeAllowed: true,
     promoteWorkflow: undefined,
+    betaReleases: false,
     ...fields,
   };
 }

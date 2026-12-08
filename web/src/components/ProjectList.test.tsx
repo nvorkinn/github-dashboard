@@ -70,6 +70,18 @@ test("Promote is offered for the latest release of a project with a Promote work
   );
 });
 
+test("a project that releases betas has Create beta and Promote to prod, which asks naming the beta", async () => {
+  const betas = project({ promoteWorkflow: 31, betaReleases: true, latestRelease: released("v1.2.0") });
+  const actions = withActions([betas]);
+  expect(screen.queryByRole("button", { name: /^Release octocat/ })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Create a beta release of octocat/weather-station" }));
+  await waitFor(() => expect(actions.release).toHaveBeenCalledWith(betas, "v1.3.0"));
+  fireEvent.click(screen.getByRole("button", { name: "Promote octocat/weather-station's latest beta to production" }));
+  expect(await screen.findByText("Promote octocat/weather-station v1.3.0-beta to production as v1.3.0?")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+  expect(actions.promote).toHaveBeenCalledWith(betas, "v1.3.0-beta");
+});
+
 test("a project shows how many pull requests wait for a release, linking to the comparison, or that it is up to date", () => {
   const projects = [
     project({

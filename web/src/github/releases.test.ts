@@ -80,6 +80,10 @@ test("everything the relay knows is read, or nothing of it if any of it is wrong
   expect(releasesSnapshot({ ...snapshot, projects: { "octo/app": { promoteWorkflow: "31" } } })?.projects).toEqual({
     "octo/app": {},
   });
+  // A Promote workflow that takes a beta says so.
+  expect(
+    releasesSnapshot({ ...snapshot, projects: { "octo/app": { promoteWorkflow: 31, beta: true } } })?.projects,
+  ).toEqual({ "octo/app": { promoteWorkflow: 31, beta: true } });
   expect(releasesSnapshot({ ...snapshot, runs: [RUN, { ...RUN, id: "2" }] })).toBeUndefined();
   expect(releasesSnapshot({ ...snapshot, configured: "yes" })).toBeUndefined();
   expect(releasesSnapshot({ ...snapshot, projects: [] })).toBeUndefined();

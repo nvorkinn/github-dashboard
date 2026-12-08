@@ -12,12 +12,14 @@ export type DemoEdits = {
   rerun: Map<number, { at: number; job: number | undefined }>;
   /** Per project, the release it got. */
   released: Map<string, { tag: string; at: number }>;
+  /** Per project that releases betas, the beta it got last. */
+  betas: Map<string, string>;
   /** The runs the actions started, newest last. */
   started: ReleaseRun[];
 };
 
 export function noEdits(): DemoEdits {
-  return { reviewed: new Map(), rerun: new Map(), released: new Map(), started: [] };
+  return { reviewed: new Map(), rerun: new Map(), released: new Map(), betas: new Map(), started: [] };
 }
 
 /** Forgets everything the actions did, such as when the demo stops. */
@@ -25,6 +27,7 @@ export function clearEdits(edits: DemoEdits): void {
   edits.reviewed.clear();
   edits.rerun.clear();
   edits.released.clear();
+  edits.betas.clear();
   edits.started.length = 0;
 }
 
@@ -183,7 +186,9 @@ export function createDemoRunActions(
 
     nextRelease: (project) =>
       act(() => {
-        const { tag } = nextTag(project.latestRelease ? [project.latestRelease.tag] : []);
+        const latest = edits.betas.get(project.repo) ?? project.latestRelease?.tag;
+        const next = nextTag(latest ? [latest] : []).tag;
+        const tag = project.betaReleases ? `${next}-beta` : next;
         if (project.name === FAILING_PROJECT) {
           throw new Error(`Tag ${tag} already exists. Resolve it on GitHub before releasing.`);
         }
@@ -192,8 +197,22 @@ export function createDemoRunActions(
 
     release: (project, tag) =>
       act(() => {
-        edits.released.set(project.repo, { tag, at: Date.now() });
+        // A beta is a pre-release: the latest release stays the stable one.
+        if (project.betaReleases) {
+          edits.betas.set(project.repo, tag);
+        } else {
+          edits.released.set(project.repo, { tag, at: Date.now() });
+        }
         start(project, "Release", "Merge the latest changes", tag, ["version", "build", "publish release"]);
+      }),
+
+    nextPromotion: (project) =>
+      act(() => {
+        const beta = edits.betas.get(project.repo);
+        if (beta === undefined) {
+          throw new Error("There is no beta release to promote. Create a beta first.");
+        }
+        return beta;
       }),
 
     promote: (project, tag) =>
