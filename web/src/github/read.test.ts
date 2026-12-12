@@ -5,7 +5,7 @@ import type { DashboardData } from "../model.ts";
 import { createApi, GitHubError } from "./api.ts";
 import type { Change } from "./events.ts";
 import { readEverything } from "./graphql.ts";
-import { checks, mergeMethod, type Plan, planFor, pullFrom, readChanged } from "./read.ts";
+import { checks, latestBetaOf, mergeMethod, type Plan, planFor, pullFrom, readChanged } from "./read.ts";
 import { account, answerQuery, fakeGitHub, type Routes, repo, withPull } from "./testing.ts";
 
 function read(routes: Record<string, unknown>, previous?: DashboardData) {
@@ -494,6 +494,53 @@ test("a workflow's run on a pull request reads that pull request too", async () 
   expect(calls).toEqual(pullCalls("octo/lib", 5));
 });
 
+test("a release reads the newest beta not promoted yet along with the latest release", async () => {
+  const { routes, before } = await everything();
+  routes["repos/octo/app/releases/latest"] = {
+    tag_name: "v1.1.0",
+    html_url: "https://github.com/octo/app/releases/tag/v1.1.0",
+    created_at: "2026-11-05T00:00:00Z",
+    published_at: null,
+  };
+  routes["repos/octo/app/releases"] = [
+    {
+      tag_name: "v1.2.0-beta.2",
+      html_url: "https://github.com/octo/app/releases/tag/v1.2.0-beta.2",
+      created_at: "2026-11-07T00:00:00Z",
+      published_at: "2026-11-07T00:00:00Z",
+    },
+    {
+      tag_name: "v1.2.0-beta",
+      html_url: "https://github.com/octo/app/releases/tag/v1.2.0-beta",
+      created_at: "2026-11-06T00:00:00Z",
+      published_at: "2026-11-06T00:00:00Z",
+    },
+  ];
+  routes["repos/octo/app/compare/v1.1.0...main"] = { ahead_by: 0 };
+  const { data } = await changed(routes, [{ kind: "release", repo: "octo/app", action: "published" }], before);
+  expect(data.projects[0]?.latestBeta).toEqual({
+    tag: "v1.2.0-beta.2",
+    url: "https://github.com/octo/app/releases/tag/v1.2.0-beta.2",
+    publishedAt: "2026-11-07T00:00:00Z",
+  });
+});
+
+test("latestBetaOf takes the newest published beta whose stable release isn't out", () => {
+  const release = (tag_name: string, draft = false) => ({
+    tag_name,
+    html_url: `https://github.com/octo/app/releases/tag/${tag_name}`,
+    created_at: "2026-11-01T00:00:00Z",
+    published_at: "2026-11-01T00:00:00Z",
+    draft,
+  });
+  expect(
+    latestBetaOf([release("v1.3.0-beta", true), release("v1.2.0-beta.2"), release("beta"), release("v1.1.0")])?.tag,
+  ).toBe("v1.2.0-beta.2");
+  expect(latestBetaOf([release("v1.2.0"), release("v1.2.0-beta")])).toBeUndefined();
+  expect(latestBetaOf([release("v1.0.0"), release("beta")])).toBeUndefined();
+  expect(latestBetaOf([])).toBeUndefined();
+});
+
 test("a release reads the repository's latest release", async () => {
   const { routes, before } = await everything();
   routes["repos/octo/app/releases/latest"] = {
@@ -511,7 +558,13 @@ test("a release reads the repository's latest release", async () => {
     ],
     before,
   );
-  expect(calls).toEqual(["graphql", "repos/octo/app/releases/latest", "repos/octo/lib/releases/latest"]);
+  expect(calls).toEqual([
+    "graphql",
+    "repos/octo/app/releases/latest",
+    "repos/octo/app/releases?per_page=10",
+    "repos/octo/lib/releases/latest",
+    "repos/octo/lib/releases?per_page=10",
+  ]);
   expect(data.projects).toEqual([
     {
       ...before.projects[0],

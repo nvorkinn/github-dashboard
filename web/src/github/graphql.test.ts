@@ -364,3 +364,44 @@ function compared(ahead: number, commits: number[][]): GqlComparison {
     },
   };
 }
+
+test("the newest beta not promoted yet is read with the list of projects, and none once it is promoted", async () => {
+  const routes = app();
+  const release = (tag: string, fields: object = {}) => ({
+    ...RELEASE,
+    tag_name: tag,
+    html_url: `https://github.com/octo/app/releases/tag/${tag}`,
+    ...fields,
+  });
+  routes["repos/octo/app/releases/latest"] = release("v2.113.0");
+  // The rolling beta pre-release, a draft of a later beta, and betas older and newer than the stable release.
+  routes["repos/octo/app/releases"] = [
+    release("v2.115.0-beta", { draft: true }),
+    release("v2.114.0-beta", { published_at: "2026-12-12T04:28:00Z" }),
+    release("beta"),
+    release("v2.113.0"),
+    release("v2.113.0-beta"),
+  ];
+  const { auth, calls, queries } = fakeGitHub(routes);
+  const first = await readEverything(auth);
+  expect(calls.every((path) => path === "graphql")).toBe(true);
+  expect(queries[0]).toContain("releases(first: 10, orderBy: {field: CREATED_AT, direction: DESC})");
+  expect(first.data.projects.map((one) => [one.repo, one.latestRelease?.tag, one.latestBeta])).toEqual([
+    [
+      "octo/app",
+      "v2.113.0",
+      {
+        tag: "v2.114.0-beta",
+        url: "https://github.com/octo/app/releases/tag/v2.114.0-beta",
+        publishedAt: "2026-12-12T04:28:00Z",
+      },
+    ],
+    ["octo/lib", undefined, undefined],
+  ]);
+
+  // Promoted: its stable release is out, so there is no beta waiting.
+  routes["repos/octo/app/releases/latest"] = release("v2.114.0");
+  routes["repos/octo/app/releases"] = [release("v2.114.0"), release("v2.114.0-beta"), release("v2.113.0")];
+  const second = await readEverything(fakeGitHub(routes).auth, { previous: first.data, shape: first.shape });
+  expect(second.data.projects[0]?.latestBeta).toBeUndefined();
+});

@@ -375,6 +375,11 @@ export function Workspace({
               <h2>{selected.name}</h2>
               <span class="badge">{selected.private ? "Private" : "Public"}</span>
               {selected.latestRelease && <span class="badge badge-accent">{selected.latestRelease.tag}</span>}
+              {selected.latestBeta && (
+                <span class="badge" title={`Newest beta, not promoted yet: ${selected.latestBeta.tag}`}>
+                  {selected.latestBeta.tag}
+                </span>
+              )}
               <Unreleased project={selected} />
             </div>
             <div class="workspace-intro-actions">

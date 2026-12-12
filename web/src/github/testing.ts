@@ -152,6 +152,15 @@ export async function answerQuery(routes: Routes, query: string): Promise<Respon
               createdAt: release.created_at,
             }
           : null,
+        releases: {
+          nodes: ((await get(`repos/${one.full_name}/releases`).catch(() => undefined)) ?? []).map((each: Json) => ({
+            tagName: each.tag_name,
+            url: each.html_url,
+            publishedAt: each.published_at,
+            createdAt: each.created_at,
+            isDraft: each.draft ?? false,
+          })),
+        },
         defaultBranchRef: one.default_branch ? { name: one.default_branch } : null,
       });
     }

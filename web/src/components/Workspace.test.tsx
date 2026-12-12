@@ -194,6 +194,48 @@ test("keeps release control in the sidebar, not on the overview", async () => {
   expect(screen.getByRole("region", { name: "Release controls for weather-station" })).toBeTruthy();
 });
 
+test("shows the newest beta not promoted yet beside the latest release: in the sidebar, its drawer and its header", () => {
+  const shipped = {
+    tag: "v2.113.0",
+    url: "https://github.com/octocat/weather-station/releases/v2.113.0",
+    publishedAt: "2026-01-01T00:00:00Z",
+  };
+  const beta = {
+    tag: "v2.114.0-beta",
+    url: "https://github.com/octocat/weather-station/releases/v2.114.0-beta",
+    publishedAt: "2026-01-02T00:00:00Z",
+  };
+  render(
+    <ActionsContext.Provider value={{ runs: fakeRunActions() }}>
+      <DashboardView
+        state={ready({
+          projects: [
+            project({ latestRelease: shipped, latestBeta: beta, unreleased: { commits: 0, pulls: 0 } }),
+            project({ repo: other, name: "home-ledger", latestRelease: shipped, unreleased: { commits: 0, pulls: 0 } }),
+          ],
+        })}
+        now={NOW}
+        refresh={() => {}}
+      />
+    </ActionsContext.Provider>,
+  );
+  const nav = screen.getByRole("navigation", { name: "Repositories" });
+  const tags = [...nav.querySelectorAll(".workspace-repo-tag")].map((tag) => tag.textContent);
+  // Each project's release, and the one beta after weather-station's.
+  expect(tags.toSorted()).toEqual(["v2.113.0", "v2.113.0", "v2.114.0-beta"]);
+  expect(nav.querySelector(".workspace-repo-beta")?.closest(".workspace-repo-release")?.textContent).toContain(
+    "v2.113.0",
+  );
+
+  fireEvent.click(within(nav).getByRole("button", { name: "Release controls for weather-station, up to date" }));
+  const drawer = screen.getByRole("region", { name: "Release controls for weather-station" });
+  expect(drawer.textContent).toContain("Beta v2.114.0-beta is out, not promoted yet.");
+  expect(within(drawer).getByRole("link", { name: "v2.114.0-beta" }).getAttribute("href")).toBe(beta.url);
+
+  select(/weather-station/);
+  expect(screen.getByTitle("Newest beta, not promoted yet: v2.114.0-beta").textContent).toBe("v2.114.0-beta");
+});
+
 test("handles no repositories and a removed selection without leaking stale context", () => {
   const view = dashboard();
   select(/weather-station/);

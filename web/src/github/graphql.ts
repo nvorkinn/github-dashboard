@@ -18,10 +18,11 @@
  * missing, so only such a read takes more than one round of requests.
  */
 import type { Auth } from "../auth.ts";
-import type { BarePull, DashboardData, PullRequest, Unreleased } from "../model.ts";
+import { type BarePull, type DashboardData, type PullRequest, RECENT_RELEASES, type Unreleased } from "../model.ts";
 import { createApi, GitHubError, limiter, MAX_PARALLEL, type QueryAnswer, sendQuery } from "./api.ts";
 import {
   type GqlPull,
+  latestBetaOf,
   latestOf,
   of,
   PULL,
@@ -30,6 +31,7 @@ import {
   pullFrom,
   pullRequests,
   pullRequestWithAllChecks,
+  type RawRelease,
   type RawRepo,
   type ReadResult,
   refused,
@@ -81,9 +83,11 @@ type GqlRepo = {
   squashMergeAllowed: boolean;
   rebaseMergeAllowed: boolean;
   autoMergeAllowed: boolean;
-  latestRelease: { tagName: string; url: string; publishedAt: string | null; createdAt: string } | null;
+  latestRelease: GqlRelease | null;
+  releases: { nodes: (GqlRelease | null)[] };
   defaultBranchRef: { name: string } | null;
 };
+type GqlRelease = { tagName: string; url: string; publishedAt: string | null; createdAt: string; isDraft?: boolean };
 type GqlDetails = {
   pullRequests: { pageInfo: { hasNextPage: boolean }; nodes: (GqlPull | null)[] };
 };
@@ -93,6 +97,9 @@ const LISTED = `fragment Listed on Repository {
   nameWithOwner name url isPrivate pushedAt
   mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed autoMergeAllowed
   latestRelease { tagName url publishedAt createdAt }
+  releases(first: ${RECENT_RELEASES}, orderBy: {field: CREATED_AT, direction: DESC}) {
+    nodes { tagName url publishedAt createdAt isDraft }
+  }
   defaultBranchRef { name }
 }`;
 
@@ -292,21 +299,17 @@ export async function readEverything(auth: Auth, options: EverythingOptions = {}
     repos.map(async (listedRepo) => {
       const repo = listedRepo.nameWithOwner;
       const raw = rawRepo(listedRepo);
-      const latestRelease = latestOf(
-        listedRepo.latestRelease
-          ? {
-              tag_name: listedRepo.latestRelease.tagName,
-              html_url: listedRepo.latestRelease.url,
-              published_at: listedRepo.latestRelease.publishedAt,
-              created_at: listedRepo.latestRelease.createdAt,
-            }
-          : undefined,
-      );
+      const releases = {
+        latestRelease: latestOf(listedRepo.latestRelease ? restRelease(listedRepo.latestRelease) : undefined),
+        latestBeta: latestBetaOf(
+          listedRepo.releases.nodes.filter((one) => one !== null).map((one) => restRelease(one)),
+        ),
+      };
       const before = previous?.projects.find(of(repo));
       if (hidden.has(repo)) {
         const barePulls = bare.get(repo) ?? before?.barePulls;
         return {
-          project: { ...project(raw, latestRelease, settingsOf(raw), before), barePulls },
+          project: { ...project(raw, releases, settingsOf(raw), before), barePulls },
           pulls: [],
         };
       }
@@ -315,6 +318,7 @@ export async function readEverything(auth: Auth, options: EverythingOptions = {}
       }
       const was = previous?.pulls.filter(of(repo)) ?? [];
       // What couldn't be read is kept only while it is the same release.
+      const { latestRelease } = releases;
       const unreleased =
         (latestRelease && raw.default_branch !== undefined
           ? comparisons.get(compareKey({ repo, tag: latestRelease.tag, branch: raw.default_branch }))
@@ -335,7 +339,7 @@ export async function readEverything(auth: Auth, options: EverythingOptions = {}
           failed.add(repo);
         }
       }
-      return { project: project(raw, latestRelease, settingsOf(raw), before, unreleased), pulls };
+      return { project: project(raw, releases, settingsOf(raw), before, unreleased), pulls };
     }),
   );
   return {
@@ -402,4 +406,15 @@ async function pullsOf(api: ReturnType<typeof createApi>, repo: string, answer: 
       ),
   );
   return pulls.filter((pull) => pull !== undefined);
+}
+
+/** A release as GraphQL tells it, in the shape of the REST API's. */
+function restRelease(release: GqlRelease): RawRelease {
+  return {
+    tag_name: release.tagName,
+    html_url: release.url,
+    published_at: release.publishedAt,
+    created_at: release.createdAt,
+    draft: release.isDraft ?? false,
+  };
 }

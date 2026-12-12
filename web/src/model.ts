@@ -73,6 +73,9 @@ export type Unreleased = {
   pulls: number | undefined;
 };
 
+/** A published release: its tag, its page and when it came out. */
+export type Release = { tag: string; url: string; publishedAt: string };
+
 export type Project = {
   /** `owner/name`. */
   repo: string;
@@ -82,7 +85,12 @@ export type Project = {
   private: boolean;
   pushedAt: string | undefined;
   /** The newest published release, if there is one. */
-  latestRelease: { tag: string; url: string; publishedAt: string } | undefined;
+  latestRelease: Release | undefined;
+  /**
+   * The newest beta release (v1.2.3-beta, v1.2.3-beta.2) not promoted yet: no stable release of its version is out.
+   * Undefined when there is none, as in a project that doesn't release betas.
+   */
+  latestBeta: Release | undefined;
   /** The branch releases are made from, such as `main`, when known. */
   defaultBranch: string | undefined;
   /**
@@ -303,6 +311,9 @@ export const RELEASE_TAG = /^v\d+\.\d+\.\d+$/;
 
 /** A beta release tag that a beta project's Promote takes: v1.2.3-beta, or v1.2.3-beta.2 for a second beta. */
 export const BETA_TAG = /^v(\d+)\.(\d+)\.(\d+)-beta(?:\.(\d+))?$/;
+
+/** How many of a repository's newest releases are looked through for its newest beta (`Project.latestBeta`). */
+export const RECENT_RELEASES = 10;
 
 /** The release the project's Promote button offers: its latest, if it has a Promote workflow and such a tag. */
 export function promoteTag(project: Project): string | undefined {
