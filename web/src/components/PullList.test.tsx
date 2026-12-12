@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/preact";
 import { afterEach, expect, test, vi } from "vitest";
-import type { Check, CheckState, PullActions, PullRequest } from "../model.ts";
-import { ActionsContext, CONFIRM_MS } from "./actions.tsx";
+import type { Check, CheckState, PullActions, PullRequest, ScreenshotsState } from "../model.ts";
+import { ACCEPTING_POLL_MS, ActionsContext, CONFIRM_MS } from "./actions.tsx";
 import { columnOf, PullList, sortChecks, sortPulls } from "./PullList.tsx";
 import { before, NOW, pull } from "./testing.ts";
 
@@ -738,4 +738,121 @@ test("in a GitHub stack, one whose stack under it is ready merges with it", () =
   ]);
   expect(screen.queryByRole("button", { name: /^Merge/ })).toBeNull();
   expect(screen.getByText("After #1")).toBeTruthy();
+});
+
+/** Actions with the screenshots part, answering `screenshots` from what `states` holds now. */
+function screenshotActions(states: ScreenshotsState[], ended?: string) {
+  return {
+    ...fakeActions().actions,
+    screenshots: vi.fn(async (_pull: PullRequest) => states[0] ?? "none"),
+    acceptScreenshots: vi.fn(async (_pull: PullRequest) => {}),
+    screenshotsEnded: vi.fn(async (_pull: PullRequest) => ended),
+  } satisfies PullActions;
+}
+const failing = (fields: Partial<PullRequest> = {}) => pull({ checks: checks("passed", "failed"), ...fields });
+const settle = () => act(async () => void (await new Promise((resolve) => setTimeout(resolve, 0))));
+
+test("Accept screenshots is offered where the screenshots are new, and asks to confirm before acting", async () => {
+  const actions = screenshotActions(["new"]);
+  const shown = failing();
+  withActions([shown], actions);
+  const button = await screen.findByRole("button", { name: "Accept screenshots" });
+  // Only looking has happened: nothing is accepted until the click is confirmed.
+  expect(actions.screenshots).toHaveBeenCalledWith(shown);
+  expect(actions.acceptScreenshots).not.toHaveBeenCalled();
+  fireEvent.click(button);
+  expect(buttons()).toContain("Confirm: commit new screenshots");
+  expect(actions.acceptScreenshots).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Confirm: commit new screenshots" }));
+  await settle();
+  expect(actions.acceptScreenshots).toHaveBeenCalledExactlyOnceWith(shown);
+});
+
+test("GitHub is asked about screenshots only of a pull request with a failed check", async () => {
+  const actions = screenshotActions(["new"]);
+  withActions([pull({ checks: checks("passed", "running") }), pull({ number: 2 })], actions);
+  await settle();
+  expect(actions.screenshots).not.toHaveBeenCalled();
+  expect(screen.queryByRole("button", { name: "Accept screenshots" })).toBeNull();
+});
+
+test("no button where there is nothing to accept", async () => {
+  withActions([failing()], screenshotActions(["none"]));
+  await settle();
+  expect(screen.queryByRole("button", { name: "Accept screenshots" })).toBeNull();
+});
+
+test("a label that went on is shown as working, and it is said when it ended without a new commit", async () => {
+  vi.useFakeTimers();
+  try {
+    const states: ScreenshotsState[] = ["new"];
+    const actions = screenshotActions(states, "No screenshots accepted. Someone pushed meanwhile.");
+    withActions([failing()], actions);
+    await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
+    fireEvent.click(screen.getByRole("button", { name: "Accept screenshots" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm: commit new screenshots" }));
+    states[0] = "accepting";
+    await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
+    const working = screen.getByRole("button", { name: "Accepting…" }) as HTMLButtonElement;
+    expect(working.disabled).toBe(true);
+    expect(actions.screenshotsEnded).not.toHaveBeenCalled();
+    // The workflow took the label off and pushed nothing.
+    states[0] = "new";
+    await act(async () => void (await vi.advanceTimersByTimeAsync(ACCEPTING_POLL_MS)));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
+    expect(actions.screenshotsEnded).toHaveBeenCalledOnce();
+    expect(screen.getByText("No screenshots accepted. Someone pushed meanwhile.")).toBeTruthy();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("a new head ends the working without a word, and asks again for it", async () => {
+  vi.useFakeTimers();
+  try {
+    const states: ScreenshotsState[] = ["accepting"];
+    const actions = screenshotActions(states);
+    const view = withActions([failing({ sha: "old" })], actions);
+    await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
+    expect(screen.getByRole("button", { name: "Accepting…" })).toBeTruthy();
+    states[0] = "none";
+    view.rerender(
+      <ActionsContext.Provider value={{ pulls: actions }}>
+        <PullList now={NOW} pulls={[failing({ sha: "new" })]} />
+      </ActionsContext.Provider>,
+    );
+    await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
+    expect(screen.queryByRole("button", { name: "Accepting…" })).toBeNull();
+    expect(actions.screenshotsEnded).not.toHaveBeenCalled();
+    expect(actions.screenshots).toHaveBeenLastCalledWith(expect.objectContaining({ sha: "new" }));
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("a refusal, such as new commits since the page read it, is said under the buttons", async () => {
+  const actions = screenshotActions(["new"]);
+  actions.acceptScreenshots.mockRejectedValue(new Error("New commits were pushed."));
+  withActions([failing()], actions);
+  fireEvent.click(await screen.findByRole("button", { name: "Accept screenshots" }));
+  fireEvent.click(screen.getByRole("button", { name: "Confirm: commit new screenshots" }));
+  await settle();
+  expect(screen.getByRole("alert").textContent).toBe("New commits were pushed.");
+  expect(screen.getByRole("button", { name: "Accept screenshots" })).toBeTruthy();
+});
+
+test("asks again when the run finishes after its screenshot job failed", async () => {
+  const states: ScreenshotsState[] = ["none"];
+  const actions = screenshotActions(states);
+  const view = withActions([pull({ checks: checks("failed", "running") })], actions);
+  await settle();
+  states[0] = "new";
+  view.rerender(
+    <ActionsContext.Provider value={{ pulls: actions }}>
+      <PullList now={NOW} pulls={[pull({ checks: checks("failed", "passed") })]} />
+    </ActionsContext.Provider>,
+  );
+  await settle();
+  expect(actions.screenshots).toHaveBeenCalledTimes(2);
+  expect(screen.queryByRole("button", { name: "Accept screenshots" })).not.toBeNull();
 });

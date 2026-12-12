@@ -1,4 +1,4 @@
-import { AUTO_MERGE_OFF, DRAFT_REFUSED, NOT_RENOVATE } from "../github/pull_actions.ts";
+import { AUTO_MERGE_OFF, DRAFT_REFUSED, HEAD_MOVED, NOT_RENOVATE } from "../github/pull_actions.ts";
 import type {
   Dashboard,
   DashboardData,
@@ -10,7 +10,7 @@ import type {
 } from "../model.ts";
 import { isRenovate } from "../model.ts";
 import { applyEdits, clearEdits, createDemoRunActions, forgetRun, noEdits } from "./actions.ts";
-import { demoNotices, FIRST_FRAME, FRAMES, NOTHING, SCRIPTED_RUN, sampleData } from "./data.ts";
+import { demoNotices, FIRST_FRAME, FRAMES, NOTHING, SCREENSHOT_PULLS, SCRIPTED_RUN, sampleData } from "./data.ts";
 import { withGraphs } from "./graphs.ts";
 
 export type DemoOptions = {
@@ -32,6 +32,8 @@ export const ACTION_MS = 800;
 export const MERGED_MS = 1500;
 /** How long the checks run after the demo updated a branch. */
 export const UPDATE_CHECKS_MS = 6000;
+/** How long the demo's accept-screenshots workflow takes, once labelled, to commit the new screenshots. */
+export const SCREENSHOTS_MS = 3500;
 /** How long Renovate takes, after being asked, to push its rebase. */
 export const REBASE_MS = 2500;
 
@@ -78,6 +80,8 @@ export function createDemoDashboard(options: DemoOptions = {}): Dashboard {
   const edits = noEdits();
   // The pull requests closed without merging.
   const closed = new Set<string>();
+  // The pull requests whose accept-screenshots label is on.
+  const accepting = new Set<string>();
 
   function setState(next: DashboardState): void {
     state = next;
@@ -193,6 +197,30 @@ export function createDemoDashboard(options: DemoOptions = {}): Dashboard {
       // Renovate takes a moment to see the label and push the rebase.
       later(REBASE_MS, () => newHead(pull));
     },
+
+    screenshots: async (pull) => {
+      if (accepting.has(keyOf(pull))) return "accepting";
+      // A new head has run its checks again, which pass.
+      return SCREENSHOT_PULLS.has(keyOf(pull)) && !pull.sha.endsWith("-updated") ? "new" : "none";
+    },
+
+    async acceptScreenshots(pull) {
+      await pause();
+      const now = state.status === "ready" ? state.data.pulls.find((one) => keyOf(one) === keyOf(pull)) : undefined;
+      if (now && now.sha !== pull.sha) {
+        throw new Error(HEAD_MOVED);
+      }
+      accepting.add(keyOf(pull));
+      // The workflow commits the new screenshots, then takes the label off.
+      later(SCREENSHOTS_MS, () => {
+        newHead(pull);
+        accepting.delete(keyOf(pull));
+      });
+    },
+
+    // The demo's workflow always has something to commit.
+    screenshotsEnded: async () => undefined,
+
     async close(pull, deleteBranch) {
       await pause();
       closed.add(keyOf(pull));
@@ -238,6 +266,7 @@ export function createDemoDashboard(options: DemoOptions = {}): Dashboard {
     timers.clear();
     tweaks.clear();
     closed.clear();
+    accepting.clear();
     clearEdits(edits);
     setState({ status: "loading" });
   }

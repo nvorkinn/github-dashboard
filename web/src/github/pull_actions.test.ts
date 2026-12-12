@@ -1,7 +1,15 @@
 import { expect, test } from "vitest";
 import { fakeDashboard, project, pull, ready } from "../components/testing.ts";
 import type { MergeMethod, PullRequest } from "../model.ts";
-import { ActionError, AUTO_MERGE_OFF, createPullActions, DRAFT_REFUSED, NOT_RENOVATE } from "./pull_actions.ts";
+import {
+  ActionError,
+  AUTO_MERGE_OFF,
+  createPullActions,
+  DRAFT_REFUSED,
+  HEAD_MOVED,
+  NOT_RENOVATE,
+  SCREENSHOTS_LABEL,
+} from "./pull_actions.ts";
 import { answerQuery, fakeGitHub, type Routes, withPull } from "./testing.ts";
 
 const REPO = "octocat/weather-station";
@@ -300,6 +308,148 @@ test("a rebase request GitHub refuses says why", async () => {
   await expect(actions.requestRebase(pull({ author: "renovate[bot]" }))).rejects.toThrow(
     "The GitHub App isn't allowed to do this.",
   );
+});
+
+const WORKFLOW_FILE = `repos/${REPO}/contents/.github/workflows/accept-screenshots.yml`;
+const TESTS_RUNS = `repos/${REPO}/actions/workflows/tests.yml/runs`;
+
+/** A repository with the workflow, whose pull request 1 (head `sha1`) has CI's latest run of tests.yml as given. */
+function withScreenshots(
+  run: { id: number; status: string } | undefined,
+  artifacts: { name: string; expired: boolean }[] = [{ name: "new-screenshots", expired: false }],
+  labels: string[] = [],
+): Routes {
+  const routes: Routes = {
+    [WORKFLOW_FILE]: { type: "file" },
+    [`repos/${REPO}/issues/1/labels`]: labels.map((name) => ({ name })),
+    [TESTS_RUNS]: { workflow_runs: run ? [run] : [] },
+    [`repos/${REPO}/actions/runs/7/artifacts`]: { artifacts },
+    [`repos/${REPO}/pulls`]: [],
+  };
+  withPull(routes, REPO, 1);
+  return routes;
+}
+
+test("new screenshots are there to accept when the head's latest tests.yml run finished and kept them", async () => {
+  const { actions, calls } = setUp(withScreenshots({ id: 7, status: "completed" }));
+  await expect(actions.screenshots?.(pull({ sha: "sha1" }))).resolves.toBe("new");
+  expect(calls).toContain(`${TESTS_RUNS}?head_sha=sha1&per_page=1`);
+  expect(calls).toContain(`repos/${REPO}/actions/runs/7/artifacts?name=new-screenshots`);
+});
+
+test("there are none while the run is still going, has no such artifact, or its artifact expired", async () => {
+  for (const routes of [
+    withScreenshots({ id: 7, status: "in_progress" }),
+    withScreenshots(undefined),
+    withScreenshots({ id: 7, status: "completed" }, []),
+    withScreenshots({ id: 7, status: "completed" }, [{ name: "new-screenshots", expired: true }]),
+    withScreenshots({ id: 7, status: "completed" }, [{ name: "coverage", expired: false }]),
+  ]) {
+    await expect(setUp(routes).actions.screenshots?.(pull({ sha: "sha1" }))).resolves.toBe("none");
+  }
+});
+
+test("while the label is on the pull request the workflow is at it, and the runs aren't asked", async () => {
+  const { actions, calls } = setUp(withScreenshots({ id: 7, status: "completed" }, undefined, [SCREENSHOTS_LABEL]));
+  await expect(actions.screenshots?.(pull({ sha: "sha1" }))).resolves.toBe("accepting");
+  expect(calls.some((call) => call.startsWith(TESTS_RUNS))).toBe(false);
+});
+
+test("a repository without the workflow has nothing to accept, and is asked about only once", async () => {
+  const routes = withScreenshots({ id: 7, status: "completed" });
+  delete routes[WORKFLOW_FILE];
+  const { actions, calls } = setUp(routes);
+  await expect(actions.screenshots?.(pull())).resolves.toBe("none");
+  await expect(actions.screenshots?.(pull({ number: 2 }))).resolves.toBe("none");
+  expect(calls).toEqual([WORKFLOW_FILE]);
+});
+
+test("a repository that has the workflow is asked about once, and a failed asking is made again", async () => {
+  let answers = 0;
+  const routes = withScreenshots({ id: 7, status: "completed" });
+  routes[WORKFLOW_FILE] = () =>
+    ++answers === 1 ? Response.json({ message: "Server Error" }, { status: 503 }) : Response.json({ type: "file" });
+  const { actions, calls } = setUp(routes);
+  await expect(actions.screenshots?.(pull({ sha: "sha1" }))).rejects.toThrow();
+  await expect(actions.screenshots?.(pull({ sha: "sha1" }))).resolves.toBe("new");
+  await expect(actions.screenshots?.(pull({ sha: "sha1" }))).resolves.toBe("new");
+  expect(calls.filter((call) => call === WORKFLOW_FILE)).toHaveLength(2);
+});
+
+test("a pull request from a fork has none, and GitHub isn't asked", async () => {
+  const { actions, requests } = setUp(withScreenshots({ id: 7, status: "completed" }));
+  await expect(actions.screenshots?.(pull({ fromFork: true }))).resolves.toBe("none");
+  expect(requests).toEqual([]);
+});
+
+test("accepting screenshots labels the pull request accept-screenshots, if its head is the one the page showed", async () => {
+  const { actions, requests, dashboard } = setUp({
+    ...withScreenshots({ id: 7, status: "completed" }),
+    [`POST repos/${REPO}/issues/1/labels`]: () => Response.json([{ name: SCREENSHOTS_LABEL }]),
+  });
+  await actions.acceptScreenshots?.(pull({ sha: "sha1" }));
+  expect(writes(requests)).toEqual([
+    { method: "POST", path: `repos/${REPO}/issues/1/labels`, body: { labels: ["accept-screenshots"] } },
+  ]);
+  expect(dashboard.changed).not.toHaveBeenCalled();
+});
+
+test("with new commits since the page read the pull request, no label is added, and the page reads it again", async () => {
+  const { actions, requests, dashboard } = setUp({
+    ...withScreenshots({ id: 7, status: "completed" }),
+    [`POST repos/${REPO}/issues/1/labels`]: () => Response.json([]),
+  });
+  const refused = actions.acceptScreenshots?.(pull({ sha: "older" }));
+  await expect(refused).rejects.toBeInstanceOf(ActionError);
+  await expect(refused).rejects.toThrow(HEAD_MOVED);
+  expect(writes(requests)).toEqual([]);
+  expect(dashboard.changed).toHaveBeenCalledWith({ kind: "pull_request", repo: REPO, pull: 1 });
+});
+
+test("no label goes on a pull request from a fork", async () => {
+  const { actions, requests } = setUp(withScreenshots({ id: 7, status: "completed" }));
+  await expect(actions.acceptScreenshots?.(pull({ fromFork: true }))).rejects.toThrow("from a fork");
+  expect(requests).toEqual([]);
+});
+
+test("a refused label says what the app needs", async () => {
+  const { actions } = setUp({
+    ...withScreenshots({ id: 7, status: "completed" }),
+    [`POST repos/${REPO}/issues/1/labels`]: () =>
+      Response.json({ message: "Resource not accessible by integration" }, { status: 403 }),
+  });
+  await expect(actions.acceptScreenshots?.(pull({ sha: "sha1" }))).rejects.toThrow(
+    "The GitHub App isn't allowed to do this.",
+  );
+});
+
+test("when the label is off and the branch has a new head, the page follows it and nothing is said", async () => {
+  const { actions, dashboard } = setUp(withScreenshots({ id: 7, status: "completed" }));
+  await expect(actions.screenshotsEnded?.(pull({ sha: "before" }))).resolves.toBeUndefined();
+  expect(dashboard.changed).toHaveBeenCalledWith({ kind: "pull_request", repo: REPO, pull: 1 });
+});
+
+test("when the label is off and the head is the same, the workflow's own comment says why nothing was accepted", async () => {
+  const comments = [
+    { body: "Thanks!" },
+    { body: "No screenshots accepted. The pull request changed meanwhile." },
+    { body: "No screenshots accepted. The head moved while it ran." },
+  ];
+  const { actions } = setUp({
+    ...withScreenshots({ id: 7, status: "completed" }),
+    [`repos/${REPO}/issues/1/comments`]: comments,
+  });
+  await expect(actions.screenshotsEnded?.(pull({ sha: "sha1" }))).resolves.toBe(
+    "No screenshots accepted. The head moved while it ran.",
+  );
+});
+
+test("without such a comment, it still says that nothing was accepted", async () => {
+  const { actions } = setUp({
+    ...withScreenshots({ id: 7, status: "completed" }),
+    [`repos/${REPO}/issues/1/comments`]: [],
+  });
+  await expect(actions.screenshotsEnded?.(pull({ sha: "sha1" }))).resolves.toMatch(/^No screenshots accepted\./);
 });
 
 /** GitHub's answer to closing pull request 1, whose branch is `branch` in `in`, a repository of that default branch. */

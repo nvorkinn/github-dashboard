@@ -3,7 +3,14 @@ import type { BarePull, Check, CheckState, PullActions, PullRequest } from "../m
 import { isRenovate, summarize } from "../model.ts";
 import { findStacks, groupStacks, type StackPlace } from "../stacks.ts";
 import { Ago } from "./Ago.tsx";
-import { AutoMergeButton, ConfirmButton, useAction, useActions } from "./actions.tsx";
+import {
+  AcceptScreenshotsButton,
+  AutoMergeButton,
+  ConfirmButton,
+  useAction,
+  useActions,
+  useScreenshots,
+} from "./actions.tsx";
 import { type BackgroundEntry, type BackgroundWhat, keyOf, useBackground } from "./background.tsx";
 import { ExternalLink } from "./ExternalLink.tsx";
 import { PullReview } from "./PullReview.tsx";
@@ -771,7 +778,9 @@ function PullButtons({
     actions !== undefined &&
     (pull.autoMerge || (!pull.draft && !stacked && actions.autoMergeAllowed?.(pull) !== false));
   const canRebase = actions !== undefined && onRebase !== undefined && isRenovate(pull) && !rebaseAsked;
-  if (!onReview && !canMerge && !canUpdate && !canAutoMerge && !canRebase) {
+  const screenshots = useScreenshots(pull, actions);
+  const canAccept = actions?.acceptScreenshots !== undefined && screenshots.state !== "none";
+  if (!onReview && !canMerge && !canUpdate && !canAutoMerge && !canRebase && !canAccept) {
     return null;
   }
   const subject = `#${pull.number} in ${shortName(pull.repo)}`;
@@ -840,6 +849,19 @@ function PullButtons({
             {busy === "rebase" ? "Asking…" : "Rebase"}
           </button>
         )}
+        {actions?.acceptScreenshots && canAccept && (
+          <AcceptScreenshotsButton
+            state={screenshots.state}
+            busy={busy === "screenshots"}
+            disabled={busy !== undefined}
+            onAccept={() =>
+              run("screenshots", async () => {
+                await actions.acceptScreenshots?.(pull);
+                screenshots.started();
+              })
+            }
+          />
+        )}
         {actions && canAutoMerge && (
           <AutoMergeButton
             pull={pull}
@@ -859,7 +881,7 @@ function PullButtons({
         </p>
       ) : (
         // The corner of the page has already said it out loud.
-        backgroundProblem && <p class="action-problem">{backgroundProblem}</p>
+        (backgroundProblem ?? screenshots.note) && <p class="action-problem">{backgroundProblem ?? screenshots.note}</p>
       )}
     </div>
   );

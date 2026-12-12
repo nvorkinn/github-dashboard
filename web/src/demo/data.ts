@@ -264,6 +264,18 @@ export function sampleData(at: { base: number; frame: number; frameAt: number })
       autoMerge: true,
       checks: checksOf("weather-station", 131, passed("lint", "typecheck", "unit tests", "build", "Global PR Status")),
     }),
+    // Only its screenshot tests fail: trail-maps has the accept-screenshots workflow (see `SCREENSHOT_PULLS`).
+    pull("trail-maps", 63, "Restyle the map legend", "hubot", {
+      head: "hubot/legend-style",
+      opened: 3 * HOUR,
+      updated: 20 * MINUTE,
+      mergeState: "blocked",
+      checks: checksOf("trail-maps", 63, [
+        ...passed("lint", "typecheck", "unit (node 24)", "build (web)"),
+        ["e2e (chromium)", "failed"],
+        ["Global PR Status", "failed"],
+      ]),
+    }),
     pull("trail-maps", 57, "Cache tiles for offline use", "hubot", {
       head: "hubot/tile-cache",
       opened: 4 * DAY,
@@ -528,3 +540,6 @@ export function sampleData(at: { base: number; frame: number; frameAt: number })
 
 /** What `?show=empty` shows: a signed-in user with nothing yet. */
 export const NOTHING: DashboardData = { projects: [], pulls: [], releases: [] };
+
+/** The demo's pull requests (`owner/name#number`) whose CI left new screenshots to accept. */
+export const SCREENSHOT_PULLS: ReadonlySet<string> = new Set([`${OWNER}/trail-maps#63`]);
