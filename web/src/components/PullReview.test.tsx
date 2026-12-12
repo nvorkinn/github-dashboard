@@ -574,3 +574,41 @@ test("the review offers no Accept screenshots where no check failed", async () =
   expect(screenshots).not.toHaveBeenCalled();
   expect(screen.queryByRole("button", { name: "Accept screenshots" })).toBeNull();
 });
+
+test("an open review asks again when the run finishes after its screenshot job failed", async () => {
+  const running = pull({
+    checks: [
+      { name: "visual", state: "failed", url: undefined },
+      { name: "tests", state: "running", url: undefined },
+    ],
+  });
+  const finished = { ...running, checks: running.checks.map((check) => ({ ...check, state: "failed" as const })) };
+  const screenshots = vi.fn(async (): Promise<ScreenshotsState> => "none");
+  const value = {
+    files: async () => ({ files: [file], truncated: false }),
+    review: {
+      read: vi.fn(async () => ({ pull: running, description: "", canApprove: false, canMerge: true, reviews: [] })),
+      approve: vi.fn(),
+    },
+    pulls: {
+      setAutoMerge: vi.fn(),
+      merge: vi.fn(),
+      updateBranch: vi.fn(),
+      requestRebase: vi.fn(),
+      screenshots,
+      acceptScreenshots: vi.fn(),
+    },
+  };
+  const review = (shown: typeof running) => (
+    <ActionsContext.Provider value={value}>
+      <PullReview initial={running} pulls={[shown]} onClose={() => {}} />
+    </ActionsContext.Provider>
+  );
+  const view = render(review(running));
+  await waitFor(() => expect(value.review.read).toHaveBeenCalled());
+  await waitFor(() => expect(screenshots).toHaveBeenCalled());
+  await screen.findByRole("button", { name: /example.ts/ });
+  screenshots.mockResolvedValue("new");
+  view.rerender(review(finished));
+  expect(await screen.findByRole("button", { name: "Accept screenshots" })).toBeTruthy();
+});

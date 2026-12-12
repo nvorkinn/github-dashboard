@@ -497,7 +497,11 @@ export function PullReview({
   }, [actions, current.repo, current.number, current.sha, revision]);
   const read = info?.pull ?? current;
   const pull = autoMerge === undefined ? read : { ...read, autoMerge };
-  const screenshots = useScreenshots(pull, actions?.pulls);
+  // The checks are the live ones, which change as the run goes on while the review stays open.
+  const screenshots = useScreenshots(
+    current.sha === pull.sha ? { ...pull, checks: current.checks } : pull,
+    actions?.pulls,
+  );
   const fresh =
     info?.pull.sha === current.sha && info.pull.repo === current.repo && info.pull.number === current.number;
   return (
