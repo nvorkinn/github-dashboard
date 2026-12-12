@@ -91,9 +91,22 @@ What each write is for (reading needs only read access to the same):
 | Actions            | Re-run failed jobs and Re-run on a release run; Promote; copying secrets (its run)        |
 | Contents           | Release (writes the notes and publishes); Merge on a pull request; copying secrets        |
 | Deployments        | Approve and Reject on a run waiting for an environment (the user must be its reviewer)    |
-| Pull requests      | Auto-merge and Update branch on a pull request                                            |
+| Pull requests      | Auto-merge, Update branch, Rebase and Accept screenshots on a pull request                |
 | Secrets            | Copying secrets (Workspace → select a repository → Settings)                              |
 | Workflows          | Copying secrets (the branch it pushes holds a workflow file)                              |
+
+### Accepting screenshots
+
+A pull request that changes how something looks can fail its screenshot tests on purpose. In a repository with
+`.github/workflows/accept-screenshots.yml` on its default branch, the page shows **Accept screenshots** on such a pull
+request, in the list and in the review, once CI's latest finished run of `tests.yml` for its head commit has an
+unexpired `new-screenshots` artifact. The page asks only for a pull request with a failed check, and remembers which
+repositories have the workflow. After a confirmation it puts the `accept-screenshots` label on the pull request, which
+starts that workflow: it commits CI's images to the branch as the references and takes the label off again. If the
+branch got new commits since the page read the pull request, the label isn't added and the page reads it again.
+Pull requests from forks are left out. The label is the issue endpoint's `POST .../issues/{number}/labels`, which GitHub
+lists under Pull requests (write) as well as Issues; reading the workflow, its runs and artifacts needs only read
+access to Contents and Actions.
 
 ### Copying secrets
 

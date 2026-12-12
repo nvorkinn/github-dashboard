@@ -216,6 +216,19 @@ export type PullActions = {
    * branch or the base of another open pull request. Says why the branch was kept, when it was asked to go and wasn't.
    */
   close?(pull: PullRequest, deleteBranch: boolean): Promise<{ kept?: string | undefined }>;
+  /**
+   * Whether it has new screenshots to accept: `new` when its repository has the accept-screenshots workflow and CI's
+   * latest finished run for its head uploaded new ones, `accepting` while the workflow is at it, else `none`. It asks
+   * GitHub a few times, so only ask of a pull request with a failed check.
+   */
+  screenshots?(pull: PullRequest): Promise<ScreenshotsState>;
+  /**
+   * Accepts the new screenshots, by putting the `accept-screenshots` label on it: the workflow commits them to its
+   * branch and takes the label off again. Refuses, after reading it again, if its head isn't the one the page showed.
+   */
+  acceptScreenshots?(pull: PullRequest): Promise<void>;
+  /** Once the label is off: why nothing was accepted, or undefined when the branch got its new commit. */
+  screenshotsEnded?(pull: PullRequest): Promise<string | undefined>;
   /** Whether a pull request that is no longer open was merged, rather than closed. */
   merged?(pull: Pick<PullRequest, "repo" | "number">): Promise<boolean>;
   /**
@@ -224,6 +237,9 @@ export type PullActions = {
    */
   autoMergeAllowed?(pull: Pick<PullRequest, "repo">): boolean;
 };
+
+/** What a pull request's screenshots allow: nothing, accepting the new ones, or the workflow doing so right now. */
+export type ScreenshotsState = "none" | "new" | "accepting";
 
 /** Renovate's logins: GitHub's REST API and the page call it `renovate[bot]`, GraphQL plain `renovate`. */
 const RENOVATE = new Set(["renovate[bot]", "renovate"]);

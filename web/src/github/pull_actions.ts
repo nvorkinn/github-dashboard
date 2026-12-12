@@ -1,7 +1,7 @@
 import type { Auth } from "../auth.ts";
 import type { Dashboard, MergeMethod, Project, PullActions, PullRequest } from "../model.ts";
 import { isRenovate, summarize } from "../model.ts";
-import { createApi } from "./api.ts";
+import { createApi, GitHubError } from "./api.ts";
 import { pullRequest } from "./read.ts";
 import { ActionError, describeAction, refusedWith, send as sendWrite, worded } from "./writes.ts";
 
@@ -22,6 +22,14 @@ export const DRAFT_REFUSED = "Mark the pull request ready for review before turn
 export const NOT_RENOVATE = "Only Renovate's own pull requests can be asked to rebase.";
 /** The label that asks Renovate to rebase a pull request of its own; Renovate takes it off again once it has. */
 export const REBASE_LABEL = "rebase";
+/** The label that starts a repository's accept-screenshots workflow, which takes it off again when it ends. */
+export const SCREENSHOTS_LABEL = "accept-screenshots";
+const SCREENSHOTS_WORKFLOW = ".github/workflows/accept-screenshots.yml";
+const SCREENSHOTS_ARTIFACT = "new-screenshots";
+/** How the workflow's comment starts when it accepted nothing. */
+const NOT_ACCEPTED = "No screenshots accepted.";
+export const HEAD_MOVED =
+  "New commits were pushed after the page read this pull request, so its new screenshots may not be the ones you saw. The page has read it again: look at it, then try again.";
 export const AUTO_MERGE_OFF = "Auto-merge is off for this repository. Turn on Allow auto-merge in its settings.";
 
 /**
@@ -116,6 +124,26 @@ export function createPullActions(
     return { status: "pending" };
   }
 
+  // Whether each repository has the workflow, asked once; a failed read is asked again next time.
+  const hasWorkflow = new Map<string, Promise<boolean>>();
+  function acceptsScreenshots(repo: string): Promise<boolean> {
+    let known = hasWorkflow.get(repo);
+    if (!known) {
+      known = createApi(auth)
+        .get(`repos/${repo}/contents/${SCREENSHOTS_WORKFLOW}`)
+        .then(
+          () => true,
+          (error: unknown) => {
+            if (error instanceof GitHubError && error.status === 404) return false;
+            hasWorkflow.delete(repo);
+            throw error;
+          },
+        );
+      hasWorkflow.set(repo, known);
+    }
+    return known;
+  }
+
   return {
     autoMergeAllowed: (pull) => projectOf(pull).autoMergeAllowed,
     setAutoMerge: (pull, enabled) =>
@@ -175,6 +203,54 @@ export function createPullActions(
         // A pull request's labels are its issue's; GitHub makes the label if the repository hasn't one yet. Renovate
         // sees it and pushes the rebase itself, which comes back as an event of its own; nothing here changes until then.
         await send(`repos/${pull.repo}/issues/${pull.number}/labels`, "POST", { labels: [REBASE_LABEL] });
+      }),
+
+    screenshots: (pull) =>
+      worded(async () => {
+        if (pull.fromFork || !(await acceptsScreenshots(pull.repo))) return "none";
+        const api = createApi(auth);
+        const labels = await api.get<{ name: string }[]>(
+          `repos/${pull.repo}/issues/${pull.number}/labels?per_page=100`,
+        );
+        if (labels.some((label) => label.name === SCREENSHOTS_LABEL)) return "accepting";
+        const runs = await api.get<{ workflow_runs: { id: number; status: string }[] }>(
+          `repos/${pull.repo}/actions/workflows/tests.yml/runs?head_sha=${pull.sha}&per_page=1`,
+        );
+        const run = runs.workflow_runs[0];
+        if (run?.status !== "completed") return "none";
+        const { artifacts } = await api.get<{ artifacts: { name: string; expired: boolean }[] }>(
+          `repos/${pull.repo}/actions/runs/${run.id}/artifacts?name=${SCREENSHOTS_ARTIFACT}`,
+        );
+        return artifacts.some((one) => one.name === SCREENSHOTS_ARTIFACT && !one.expired) ? "new" : "none";
+      }),
+
+    acceptScreenshots: (pull) =>
+      worded(async () => {
+        if (pull.fromFork) throw new ActionError("Screenshots can't be accepted on a pull request from a fork.");
+        const fresh = await pullRequest(createApi(auth), pull.repo, pull.number);
+        if (!fresh) throw new ActionError("This pull request is no longer open.");
+        if (fresh.sha !== pull.sha) {
+          dashboard.changed({ kind: "pull_request", repo: pull.repo, pull: pull.number });
+          throw new ActionError(HEAD_MOVED);
+        }
+        // The workflow commits to the branch and takes the label off; each of those is an event of its own.
+        await send(`repos/${pull.repo}/issues/${pull.number}/labels`, "POST", { labels: [SCREENSHOTS_LABEL] });
+      }),
+
+    screenshotsEnded: (pull) =>
+      worded(async () => {
+        const api = createApi(auth);
+        const fresh = await pullRequest(api, pull.repo, pull.number);
+        if (!fresh) return "This pull request is no longer open.";
+        if (fresh.sha !== pull.sha) {
+          dashboard.changed({ kind: "pull_request", repo: pull.repo, pull: pull.number });
+          return undefined;
+        }
+        const comments = await api.get<{ body?: string | null }[]>(
+          `repos/${pull.repo}/issues/${pull.number}/comments?per_page=100`,
+        );
+        const said = comments.findLast((one) => one.body?.startsWith(NOT_ACCEPTED))?.body?.trim();
+        return said ? said.slice(0, 300) : `${NOT_ACCEPTED} The workflow ended without a new commit.`;
       }),
 
     close: (pull, deleteBranch) =>

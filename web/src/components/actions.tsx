@@ -1,6 +1,7 @@
 import { createContext } from "preact";
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
-import type { PullActions, PullRequest, ReadFiles, ReadImage, RunActions } from "../model.ts";
+import type { PullActions, PullRequest, ReadFiles, ReadImage, RunActions, ScreenshotsState } from "../model.ts";
+import { summarize } from "../model.ts";
 
 /**
  * What the page can do, beyond showing: GitHub's for real, the demo's on its sample data. Each part is missing where
@@ -257,5 +258,91 @@ export function ClosePullButton({
     >
       Close PR
     </button>
+  );
+}
+
+/** How often a pull request whose screenshots are being accepted is looked at again, to see whether that is through. */
+export const ACCEPTING_POLL_MS = 5000;
+
+/**
+ * What a pull request's new screenshots allow now (see `PullActions.screenshots`), asked only while one of its checks
+ * has failed, and again for each new head. While the workflow is accepting them it is asked again every few seconds;
+ * if it ends on the same head, `note` says that nothing was accepted. A new head is followed as for any push.
+ */
+export function useScreenshots(
+  pull: PullRequest,
+  actions: PullActions | undefined,
+): { state: ScreenshotsState; note: string | undefined; started(): void } {
+  const key = `${pull.repo}#${pull.number}@${pull.sha}`;
+  const asks = actions?.screenshots !== undefined && summarize(pull.checks) === "failed";
+  const [known, setKnown] = useState<{ key: string; state: ScreenshotsState }>();
+  const [ended, setEnded] = useState<{ key: string; why: string }>();
+  const [round, setRound] = useState(0);
+  const last = useRef<{ key: string; state: ScreenshotsState }>(undefined);
+  useEffect(() => {
+    if (!asks || !actions?.screenshots) return;
+    let active = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    actions.screenshots(pull).then(
+      (state) => {
+        if (!active) return;
+        const was = last.current?.key === key ? last.current.state : undefined;
+        last.current = { key, state };
+        setKnown({ key, state });
+        if (state === "accepting") {
+          timer = setTimeout(() => setRound((n) => n + 1), ACCEPTING_POLL_MS);
+        } else if (was === "accepting") {
+          actions.screenshotsEnded?.(pull).then(
+            (why) => active && why && setEnded({ key, why }),
+            () => {},
+          );
+        }
+      },
+      // Only a look at what could be offered: when GitHub won't say, nothing is.
+      () => active && setKnown({ key, state: "none" }),
+    );
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+    // `pull` is read as of this head; the effect starts over for another.
+  }, [key, asks, actions, round]);
+  return {
+    state: asks && known?.key === key ? known.state : "none",
+    note: ended?.key === key ? ended.why : undefined,
+    started() {
+      last.current = { key, state: "accepting" };
+      setEnded(undefined);
+      setKnown({ key, state: "accepting" });
+      setRound((n) => n + 1);
+    },
+  };
+}
+
+/**
+ * Accepts the new screenshots of a pull request: CI's images become the references, as a commit on its branch, so the
+ * click asks to confirm first. It stays busy while the workflow is at it.
+ */
+export function AcceptScreenshotsButton({
+  state,
+  busy,
+  disabled,
+  onAccept,
+}: {
+  state: ScreenshotsState;
+  busy: boolean;
+  disabled: boolean;
+  onAccept: () => void;
+}) {
+  return (
+    <ConfirmButton
+      label="Accept screenshots"
+      confirmLabel="Confirm: commit new screenshots"
+      title="Labels it accept-screenshots, so that CI commits its new screenshots to the branch as the references"
+      busyLabel="Accepting…"
+      busy={busy || state === "accepting"}
+      disabled={disabled}
+      onConfirm={onAccept}
+    />
   );
 }

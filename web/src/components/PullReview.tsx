@@ -7,7 +7,16 @@ import type { ChangedFile, PullFiles, PullRequest } from "../model.ts";
 import { isRenovate, summarize } from "../model.ts";
 import { clampSplitShare, rememberedSplitShare, rememberSplitShare } from "../split_share.ts";
 import { clampTreeWidth, MIN_TREE_WIDTH, rememberedTreeWidth, rememberTreeWidth } from "../tree_width.ts";
-import { AutoMergeButton, ClosePullButton, ConfirmButton, reasonOf, useAction, useActions } from "./actions.tsx";
+import {
+  AcceptScreenshotsButton,
+  AutoMergeButton,
+  ClosePullButton,
+  ConfirmButton,
+  reasonOf,
+  useAction,
+  useActions,
+  useScreenshots,
+} from "./actions.tsx";
 import { useBackground } from "./background.tsx";
 import { ExternalLink } from "./ExternalLink.tsx";
 import { fileIcon, folderIcon } from "./file_icons.ts";
@@ -488,6 +497,7 @@ export function PullReview({
   }, [actions, current.repo, current.number, current.sha, revision]);
   const read = info?.pull ?? current;
   const pull = autoMerge === undefined ? read : { ...read, autoMerge };
+  const screenshots = useScreenshots(pull, actions?.pulls);
   const fresh =
     info?.pull.sha === current.sha && info.pull.repo === current.repo && info.pull.number === current.number;
   return (
@@ -621,6 +631,19 @@ export function PullReview({
               <Icon name="refresh" /> {action.busy === "rebase" ? "Asking…" : "Rebase"}
             </button>
           )}
+          {actions?.pulls?.acceptScreenshots && screenshots.state !== "none" && (
+            <AcceptScreenshotsButton
+              state={screenshots.state}
+              busy={action.busy === "screenshots"}
+              disabled={!fresh || action.busy !== undefined || !!done}
+              onAccept={() =>
+                action.run("screenshots", async () => {
+                  await actions.pulls?.acceptScreenshots?.(pull);
+                  screenshots.started();
+                })
+              }
+            />
+          )}
           {actions?.pulls && (pull.autoMerge || (!pull.draft && actions.pulls.autoMergeAllowed?.(pull) !== false)) && (
             <AutoMergeButton
               pull={pull}
@@ -731,6 +754,7 @@ export function PullReview({
         </p>
       )}
       {done && <p role="status">{done}</p>}
+      {screenshots.note && <p role="status">{screenshots.note}</p>}
       {showInfo && (
         <PullInfo
           pull={pull}

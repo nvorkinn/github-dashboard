@@ -9,6 +9,7 @@ import {
   demoRunActions,
   MERGED_MS,
   REBASE_MS,
+  SCREENSHOTS_MS,
   UPDATE_CHECKS_MS,
 } from "./dashboard.ts";
 import { FRAMES, SCRIPTED_RUN } from "./data.ts";
@@ -501,5 +502,36 @@ test("the script's release tells the page when it waits and when it finishes, an
     `release finished:octocat/weather-station:${SCRIPTED_RUN}:1`,
     `waiting waiting:octocat/weather-station:${SCRIPTED_RUN}:2`,
   ]);
+  dashboard.stop();
+});
+
+test("the demo's trail-maps pull request has new screenshots to accept, until its workflow commits them", async () => {
+  const { dashboard, actions, get } = withActions("offline");
+  const before = get(63);
+  expect(summarize(before.checks)).toBe("failed");
+  await expect(actions.screenshots?.(before)).resolves.toBe("new");
+  // Only the pull requests the sample data marks have any.
+  await expect(actions.screenshots?.(get(57))).resolves.toBe("none");
+
+  const accepting = actions.acceptScreenshots?.(before);
+  vi.advanceTimersByTime(ACTION_MS);
+  await accepting;
+  await expect(actions.screenshots?.(before)).resolves.toBe("accepting");
+  expect(get(63).sha).toBe(before.sha);
+  vi.advanceTimersByTime(SCREENSHOTS_MS);
+  expect(get(63).sha).not.toBe(before.sha);
+  await expect(actions.screenshots?.(get(63))).resolves.toBe("none");
+  vi.advanceTimersByTime(UPDATE_CHECKS_MS);
+  expect(summarize(get(63).checks)).toBe("passed");
+  dashboard.stop();
+});
+
+test("the demo refuses to accept screenshots for a head the page didn't show", async () => {
+  const { dashboard, actions, get } = withActions("offline");
+  const accepting = actions.acceptScreenshots?.({ ...get(63), sha: "older" });
+  const refused = expect(accepting).rejects.toThrow("New commits were pushed");
+  vi.advanceTimersByTime(ACTION_MS);
+  await refused;
+  await expect(actions.screenshots?.(get(63))).resolves.toBe("new");
   dashboard.stop();
 });

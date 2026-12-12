@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, expect, test, vi } from "vitest";
-import type { ChangedFile } from "../model.ts";
+import type { ChangedFile, ScreenshotsState } from "../model.ts";
 import { ActionsContext } from "./actions.tsx";
 import { keepBranch, PullReview, treeOrder, usablePatch, wrapsByDefault } from "./PullReview.tsx";
 import { pull } from "./testing.ts";
@@ -509,4 +509,68 @@ test("a branch is only offered for deleting when it is the repository's own and 
   expect(keepBranch(own, [own, pull({ number: 2, base: "feature" })])).toContain("#2");
   expect(keepBranch(pull({ stack: { number: 1, size: 3, position: 2 } }), [])).toContain("based on it");
   expect(keepBranch(pull({ stack: { number: 1, size: 3, position: 3 } }), [])).toBeUndefined();
+});
+
+test("accepts new screenshots from the review, after confirming, and shows it working", async () => {
+  const initial = pull({ checks: [{ name: "e2e", state: "failed", url: undefined }] });
+  const acceptScreenshots = vi.fn(async () => {});
+  const screenshots = vi.fn(
+    async () => (acceptScreenshots.mock.calls.length ? "accepting" : "new") as ScreenshotsState,
+  );
+  const review = {
+    read: async () => ({ pull: initial, description: "", canApprove: true, canMerge: false, reviews: [] }),
+    approve: async () => {},
+  };
+  render(
+    <ActionsContext.Provider
+      value={{
+        files: async () => ({ files: [file], truncated: false }),
+        review,
+        pulls: {
+          setAutoMerge: vi.fn(),
+          merge: vi.fn(),
+          updateBranch: vi.fn(),
+          requestRebase: vi.fn(),
+          screenshots,
+          acceptScreenshots,
+          screenshotsEnded: vi.fn(),
+        },
+      }}
+    >
+      <PullReview initial={initial} pulls={[initial]} onClose={() => {}} />
+    </ActionsContext.Provider>,
+  );
+  const button = await screen.findByRole("button", { name: "Accept screenshots" });
+  await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(button);
+  expect(acceptScreenshots).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Confirm: commit new screenshots" }));
+  await waitFor(() => expect(acceptScreenshots).toHaveBeenCalledOnce());
+  expect(acceptScreenshots).toHaveBeenCalledWith(expect.objectContaining({ sha: initial.sha }));
+  expect(((await screen.findByRole("button", { name: "Accepting…" })) as HTMLButtonElement).disabled).toBe(true);
+});
+
+test("the review offers no Accept screenshots where no check failed", async () => {
+  const initial = pull();
+  const screenshots = vi.fn(async () => "new" as const);
+  render(
+    <ActionsContext.Provider
+      value={{
+        files: async () => ({ files: [file], truncated: false }),
+        pulls: {
+          setAutoMerge: vi.fn(),
+          merge: vi.fn(),
+          updateBranch: vi.fn(),
+          requestRebase: vi.fn(),
+          screenshots,
+          acceptScreenshots: vi.fn(),
+        },
+      }}
+    >
+      <PullReview initial={initial} pulls={[initial]} onClose={() => {}} />
+    </ActionsContext.Provider>,
+  );
+  await screen.findByRole("button", { name: "Merge" });
+  expect(screenshots).not.toHaveBeenCalled();
+  expect(screen.queryByRole("button", { name: "Accept screenshots" })).toBeNull();
 });
