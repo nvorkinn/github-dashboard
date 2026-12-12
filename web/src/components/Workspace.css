@@ -378,9 +378,13 @@ body:has(.workspace) {
   text-overflow: ellipsis;
 }
 
-/* The newest beta, not promoted yet: quieter than the release it will become. */
+/* The newest beta, not promoted yet: quieter than the release it will become, and the one shortened if space runs out. */
 .workspace-repo-beta {
   color: var(--quiet);
+}
+
+.workspace-repo-release:has(.workspace-repo-beta) > :not(.workspace-repo-beta) {
+  flex-shrink: 0;
 }
 
 .workspace-repos .workspace-nav-count {

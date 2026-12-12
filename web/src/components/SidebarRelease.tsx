@@ -15,9 +15,9 @@ export function waiting(project: Project): number | undefined {
 }
 
 /**
- * The latest release under a repository's name in the sidebar: its tag and age, or that there is none yet, then the
- * newest beta not promoted yet, if there is one. Hidden from screen readers, so the row keeps a short name: the release
- * controls next to it say the same.
+ * The latest release under a repository's name in the sidebar: its tag and age, or that there is none yet. With a beta
+ * not promoted yet, the beta's tag takes the age's place, as both don't fit. Hidden from screen readers, so the row
+ * keeps a short name: the release controls next to it say the same.
  */
 export function SidebarReleaseLine({ project, now }: { project: Project; now: number }) {
   const release = project.latestRelease;
@@ -27,8 +27,12 @@ export function SidebarReleaseLine({ project, now }: { project: Project; now: nu
       {release ? (
         <>
           <span class="workspace-repo-tag">{release.tag}</span>
-          <span aria-hidden="true">·</span>
-          <Ago at={release.publishedAt} now={now} />
+          {!beta && (
+            <>
+              <span aria-hidden="true">·</span>
+              <Ago at={release.publishedAt} now={now} />
+            </>
+          )}
         </>
       ) : (
         "no release yet"
