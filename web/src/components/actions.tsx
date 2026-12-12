@@ -278,6 +278,8 @@ export function useScreenshots(
   const [known, setKnown] = useState<{ key: string; state: ScreenshotsState }>();
   const [ended, setEnded] = useState<{ key: string; why: string }>();
   const [round, setRound] = useState(0);
+  // A run's jobs end one after another, and the artifact only exists once the whole run has: asked again as checks change.
+  const checkStates = pull.checks.map((check) => check.state).join();
   const last = useRef<{ key: string; state: ScreenshotsState }>(undefined);
   useEffect(() => {
     if (!asks || !actions?.screenshots) return;
@@ -306,7 +308,7 @@ export function useScreenshots(
       clearTimeout(timer);
     };
     // `pull` is read as of this head; the effect starts over for another.
-  }, [key, asks, actions, round]);
+  }, [key, asks, actions, round, checkStates]);
   return {
     state: asks && known?.key === key ? known.state : "none",
     note: ended?.key === key ? ended.why : undefined,

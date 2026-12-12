@@ -840,3 +840,19 @@ test("a refusal, such as new commits since the page read it, is said under the b
   expect(screen.getByRole("alert").textContent).toBe("New commits were pushed.");
   expect(screen.getByRole("button", { name: "Accept screenshots" })).toBeTruthy();
 });
+
+test("asks again when the run finishes after its screenshot job failed", async () => {
+  const states: ScreenshotsState[] = ["none"];
+  const actions = screenshotActions(states);
+  const view = withActions([pull({ checks: checks("failed", "running") })], actions);
+  await settle();
+  states[0] = "new";
+  view.rerender(
+    <ActionsContext.Provider value={{ pulls: actions }}>
+      <PullList now={NOW} pulls={[pull({ checks: checks("failed", "passed") })]} />
+    </ActionsContext.Provider>,
+  );
+  await settle();
+  expect(actions.screenshots).toHaveBeenCalledTimes(2);
+  expect(screen.queryByRole("button", { name: "Accept screenshots" })).not.toBeNull();
+});
