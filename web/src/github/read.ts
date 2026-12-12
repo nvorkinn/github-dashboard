@@ -10,8 +10,10 @@ import type {
   PullRequest,
   Unreleased,
 } from "../model.ts";
+import { RECENT_RELEASES } from "../model.ts";
 import { type Api, GitHubError } from "./api.ts";
 import type { Change } from "./events.ts";
+import { latestBeta, stableOf } from "./run_actions.ts";
 import { comparisonField, type GqlComparison, unreleasedFrom } from "./unreleased.ts";
 
 // The parts of GitHub's answers that are used. Everything else in them is ignored.
@@ -29,7 +31,13 @@ export type RawRepo = {
   allow_rebase_merge?: boolean;
   allow_auto_merge?: boolean;
 };
-export type RawRelease = { tag_name: string; html_url: string; published_at: string | null; created_at: string };
+export type RawRelease = {
+  tag_name: string;
+  html_url: string;
+  published_at: string | null;
+  created_at: string;
+  draft?: boolean;
+};
 export type RawPull = {
   number: number;
   state: string;
@@ -207,7 +215,9 @@ export async function readChanged(api: Api, plan: Map<string, RepoPlan>, previou
   );
   const projects = previous.projects.map((one) => {
     const parts = read.get(one.repo);
-    return parts ? { ...one, latestRelease: parts.latestRelease, unreleased: parts.unreleased } : one;
+    return parts
+      ? { ...one, latestRelease: parts.latestRelease, latestBeta: parts.latestBeta, unreleased: parts.unreleased }
+      : one;
   });
   return {
     data: {
@@ -232,6 +242,7 @@ export function problemOf(failed: Set<string>): string | undefined {
 
 type RepoParts = {
   latestRelease: Project["latestRelease"];
+  latestBeta: Project["latestBeta"];
   unreleased: Project["unreleased"];
   pulls: PullRequest[];
 };
@@ -250,6 +261,7 @@ async function readRepo(
   const known = previous?.projects.find(of(repo));
   const was: RepoParts = {
     latestRelease: known?.latestRelease,
+    latestBeta: known?.latestBeta,
     unreleased: known?.unreleased,
     pulls: previous?.pulls.filter(of(repo)) ?? [],
   };
@@ -271,14 +283,14 @@ async function readRepo(
 
   const numbers = wanted.pulls;
   const branch = previous?.projects.find(of(repo))?.defaultBranch;
-  const [{ latestRelease, unreleased }, pulls] = await Promise.all([
+  const [{ latestRelease, latestBeta, unreleased }, pulls] = await Promise.all([
     part(
       wanted.latestRelease,
       async () => {
-        const found = wanted.release || !known ? await latest(api, repo) : was.latestRelease;
-        return { latestRelease: found, unreleased: await unreleasedOf(api, repo, found?.tag, branch) };
+        const found = wanted.release || !known ? await releases(api, repo) : was;
+        return { ...found, unreleased: await unreleasedOf(api, repo, found.latestRelease?.tag, branch) };
       },
-      { latestRelease: was.latestRelease, unreleased: was.unreleased },
+      { latestRelease: was.latestRelease, latestBeta: was.latestBeta, unreleased: was.unreleased },
     ),
     part(
       numbers === "all" || numbers.size > 0,
@@ -286,7 +298,7 @@ async function readRepo(
       was.pulls,
     ),
   ]);
-  return { latestRelease, unreleased, pulls };
+  return { latestRelease, latestBeta, unreleased, pulls };
 }
 
 export type MergeSettings = Pick<Project, "mergeMethod" | "autoMergeAllowed">;
@@ -322,7 +334,7 @@ export function refused(error: unknown): boolean {
 
 export function project(
   repo: RawRepo,
-  latestRelease: Project["latestRelease"],
+  { latestRelease, latestBeta }: Pick<Project, "latestRelease" | "latestBeta">,
   settings: MergeSettings,
   promote: Pick<Project, "promoteWorkflow" | "betaReleases"> | undefined,
   unreleased: Project["unreleased"] = undefined,
@@ -334,6 +346,7 @@ export function project(
     private: repo.private,
     pushedAt: repo.pushed_at ?? undefined,
     latestRelease,
+    latestBeta,
     defaultBranch: repo.default_branch,
     unreleased: latestRelease ? unreleased : undefined,
     mergeMethod: settings.mergeMethod,
@@ -343,9 +356,26 @@ export function project(
   };
 }
 
-async function latest(api: Api, repo: string): Promise<Project["latestRelease"]> {
-  // GitHub answers 404 for a repository without a published release.
-  return latestOf(await unlessGone(api.get<RawRelease>(`repos/${repo}/releases/latest`)));
+async function releases(api: Api, repo: string): Promise<Pick<Project, "latestRelease" | "latestBeta">> {
+  const [latest, recent] = await Promise.all([
+    // GitHub answers 404 for a repository without a published release.
+    unlessGone(api.get<RawRelease>(`repos/${repo}/releases/latest`)),
+    unlessGone(api.get<RawRelease[]>(`repos/${repo}/releases?per_page=${RECENT_RELEASES}`)),
+  ]);
+  return { latestRelease: latestOf(latest), latestBeta: latestBetaOf(recent ?? []) };
+}
+
+/**
+ * The newest beta among `releases` (v1.2.3-beta, v1.2.3-beta.2; not a draft) that isn't promoted yet: no stable
+ * release of its version is among them.
+ */
+export function latestBetaOf(releases: RawRelease[]): Project["latestBeta"] {
+  const published = releases.filter((one) => !one.draft);
+  const tags = new Set(published.map((one) => one.tag_name));
+  const beta = latestBeta([...tags]);
+  return beta === undefined || tags.has(stableOf(beta))
+    ? undefined
+    : latestOf(published.find((one) => one.tag_name === beta));
 }
 
 /**

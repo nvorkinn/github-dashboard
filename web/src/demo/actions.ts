@@ -41,6 +41,13 @@ export function forgetRun(edits: DemoEdits, id: number): void {
 export function applyEdits(data: DashboardData, edits: DemoEdits): DashboardData {
   const projects = data.projects.map((project) => {
     const release = edits.released.get(project.repo);
+    const beta = edits.betas.get(project.repo);
+    if (beta !== undefined) {
+      project = {
+        ...project,
+        latestBeta: { tag: beta, url: `${project.url}/releases/tag/${beta}`, publishedAt: new Date().toISOString() },
+      };
+    }
     return release
       ? {
           ...project,

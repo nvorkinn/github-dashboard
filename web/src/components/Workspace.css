@@ -378,6 +378,11 @@ body:has(.workspace) {
   text-overflow: ellipsis;
 }
 
+/* The newest beta, not promoted yet: quieter than the release it will become. */
+.workspace-repo-beta {
+  color: var(--quiet);
+}
+
 .workspace-repos .workspace-nav-count {
   grid-row: 1 / span 2;
   grid-column: 2;

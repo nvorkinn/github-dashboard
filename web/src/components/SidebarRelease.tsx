@@ -15,11 +15,13 @@ export function waiting(project: Project): number | undefined {
 }
 
 /**
- * The latest release under a repository's name in the sidebar: its tag and age, or that there is none yet. Hidden from
- * screen readers, so the row keeps a short name: the release controls next to it say the same.
+ * The latest release under a repository's name in the sidebar: its tag and age, or that there is none yet, then the
+ * newest beta not promoted yet, if there is one. Hidden from screen readers, so the row keeps a short name: the release
+ * controls next to it say the same.
  */
 export function SidebarReleaseLine({ project, now }: { project: Project; now: number }) {
   const release = project.latestRelease;
+  const beta = project.latestBeta;
   return (
     <span class="workspace-repo-release" aria-hidden="true">
       {release ? (
@@ -30,6 +32,12 @@ export function SidebarReleaseLine({ project, now }: { project: Project; now: nu
         </>
       ) : (
         "no release yet"
+      )}
+      {beta && (
+        <>
+          <span aria-hidden="true">·</span>
+          <span class="workspace-repo-tag workspace-repo-beta">{beta.tag}</span>
+        </>
       )}
     </span>
   );
@@ -135,6 +143,15 @@ export function SidebarReleaseDrawer({
           </>
         )}
       </p>
+      {project.latestBeta && (
+        <p class="workspace-release-summary">
+          Beta{" "}
+          <a class="tag" href={project.latestBeta.url}>
+            {project.latestBeta.tag}
+          </a>{" "}
+          is out, not promoted yet.
+        </p>
+      )}
       {actions && (
         <div class="actions workspace-release-actions">
           <ProjectActions project={project} actions={actions} onStarted={onStarted} />

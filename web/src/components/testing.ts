@@ -77,6 +77,7 @@ export function project(fields: Partial<Project> = {}): Project {
     private: false,
     pushedAt: undefined,
     latestRelease: undefined,
+    latestBeta: undefined,
     defaultBranch: "main",
     unreleased: undefined,
     mergeMethod: "merge",
