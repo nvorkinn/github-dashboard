@@ -196,7 +196,8 @@ jobs:
 
   # A release reaches the server: home-stack's Deploy workflow pulls :main and recreates the container. It runs there
   # because the stack's secrets and the server's Docker are there. HOME_STACK_DEPLOY_TOKEN is a fine-grained token for
-  # nvorkinn/home-stack only, with Actions: read and write, which is all starting a workflow needs.
+  # nvor-labs/home-stack only (resource owner nvor-labs), with Actions: read and write, which is all starting a workflow
+  # needs.
   deploy:
     needs: [tag, image]
     runs-on: ubuntu-latest
@@ -207,5 +208,5 @@ jobs:
           GH_TOKEN: ${{ secrets.HOME_STACK_DEPLOY_TOKEN }}
         run: |
           [ -n "$GH_TOKEN" ] || { echo "::error::The HOME_STACK_DEPLOY_TOKEN secret isn't set"; exit 1; }
-          gh workflow run deploy.yml --repo nvorkinn/home-stack --ref main
-          echo "Started https://github.com/nvorkinn/home-stack/actions/workflows/deploy.yml" >> "$GITHUB_STEP_SUMMARY"
+          gh workflow run deploy.yml --repo nvor-labs/home-stack --ref main
+          echo "Started https://github.com/nvor-labs/home-stack/actions/workflows/deploy.yml" >> "$GITHUB_STEP_SUMMARY"
