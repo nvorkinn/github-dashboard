@@ -5,10 +5,7 @@ import { recorded } from "./telemetry.ts";
  * `failed` on `signedOut`: the user just came back from a sign-in that didn't work.
  */
 export type AuthState =
-  | { status: "loading" }
-  | { status: "signedOut"; failed: boolean }
-  | { status: "signedIn" }
-  | { status: "unavailable" };
+  { status: "loading" } | { status: "signedOut"; failed: boolean } | { status: "signedIn" } | { status: "unavailable" };
 
 export type Auth = {
   state(): AuthState;
