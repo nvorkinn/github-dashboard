@@ -486,8 +486,8 @@ amd64, starts it to check it serves the page, and then publishes:
 - a GitHub Release for the tag, with the image's digest and the notes GitHub generates.
 
 Then it starts home-stack's Deploy workflow. home-stack runs `:main` and pulls it on every deploy, so a release is the
-deploy. Starting the workflow needs the repository secret `HOME_STACK_DEPLOY_TOKEN`: a fine-grained token for
-`nvorkinn/home-stack` only, with _Actions: read and write_.
+deploy. Starting the workflow needs the repository secret `HOME_STACK_DEPLOY_TOKEN`: a fine-grained token with
+`nvor-labs` as its resource owner, limited to `nvor-labs/home-stack`, with _Actions: read and write_.
 
 Pushing a `v*` tag by hand does the same for that tag.
 
