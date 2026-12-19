@@ -38,7 +38,7 @@ jobs:
       - name: Run zizmor
         env:
           GH_TOKEN: ${{ github.token }}
-        run: uvx zizmor==1.31.1 --format=plain .github/workflows
+        run: uvx --with-requirements .github/lint-requirements.txt zizmor --format=plain .github/workflows
 
   hadolint:
     runs-on: ubuntu-latest
