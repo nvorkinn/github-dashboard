@@ -594,15 +594,15 @@ body:has(.workspace) {
 .workspace-main {
   min-width: 0;
   /* The same gap above the cards as beside them, so they don't touch the header on the Overview (which has no tabs). */
-  padding: 1.25rem 1.25rem 2rem;
+  padding: 0.85rem 0.85rem 1.25rem;
 }
 
 .workspace-tabs {
   display: flex;
   gap: 0.25rem;
   min-width: 0;
-  margin: -1.25rem -1.25rem 1rem;
-  padding: 0 1.25rem;
+  margin: -0.85rem -0.85rem 1rem;
+  padding: 0 0.85rem;
   overflow-x: auto;
   background: rgb(8 14 23 / 0.92);
   border-bottom: 1px solid var(--border);
@@ -1088,14 +1088,14 @@ body:has(.workspace) {
   }
 
   .workspace-main {
-    padding-block-start: 1.5rem;
-    padding-inline: 1.5rem;
+    padding-block-start: 1rem;
+    padding-inline: 1rem;
   }
 
   .workspace-tabs {
-    margin-block-start: -1.5rem;
-    margin-inline: -1.5rem;
-    padding-inline: 1.5rem;
+    margin-block-start: -1rem;
+    margin-inline: -1rem;
+    padding-inline: 1rem;
   }
 
   .workspace-content {
