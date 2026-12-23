@@ -26,7 +26,7 @@ test("reads this repository's release workflow", () => {
     { key: "tag", label: "tag", needs: [], several: false },
     { key: "image", label: "image", needs: ["tag"], several: false },
     { key: "github-release", label: "github-release", needs: ["tag", "image"], several: false },
-    { key: "deploy", label: "deploy", needs: ["tag", "image"], several: false },
+    { key: "deploy", label: "deploy", needs: ["tag", "image"], several: true },
   ]);
 });
 

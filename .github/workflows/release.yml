@@ -4,8 +4,8 @@ name: Release
 # dashboard: release
 
 # Publishes the image, for amd64, on a release only: a v* tag, or the button below, which makes one. It publishes
-# :<tag>, :latest and :main, which home-stack runs, the GitHub Release for the tag with the image's digest in it, and
-# then starts home-stack's Deploy workflow, which pulls :main. A push to main releases nothing.
+# :<tag> and :latest, the GitHub Release for the tag with the image's digest in it, and then opens a pull request in
+# nvor-labs/cluster that moves the home server to it. A push to main releases nothing.
 on:
   push:
     tags: ["v*"]
@@ -23,7 +23,7 @@ on:
 permissions:
   contents: read
 
-# One release at a time, so an older one can't move :main and :latest after a newer one.
+# One release at a time, so an older one can't move :latest after a newer one.
 concurrency:
   group: release
   cancel-in-progress: false
@@ -78,7 +78,7 @@ jobs:
           echo "value=$tag" >> "$GITHUB_OUTPUT"
 
   # Built for amd64, which is what the home server is. The image is started and asked for the page and its health before
-  # anything is pushed, then pushed under its tags: the release's, latest and main.
+  # anything is pushed, then pushed under its tags: the release's and latest.
   image:
     needs: tag
     runs-on: ubuntu-26.04
@@ -137,7 +137,6 @@ jobs:
 
       # Every layer comes from the build above, still in the builder's cache. BuildKit's own attestations are pushed
       # beside the image as extra (unknown/unknown platform) manifests, under an index that the tags name.
-      # :main is what home-stack runs, so a release moves it as well as :latest.
       - name: Build and push
         id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
@@ -148,7 +147,6 @@ jobs:
           tags: |
             ${{ env.IMAGE }}:${{ env.TAG }}
             ${{ env.IMAGE }}:latest
-            ${{ env.IMAGE }}:main
           push: true
           provenance: mode=max
           sbom: true
@@ -194,19 +192,16 @@ jobs:
             gh release create "$TAG" --verify-tag --title "$TAG" --generate-notes --notes "$image"
           fi
 
-  # A release reaches the server: home-stack's Deploy workflow pulls :main and recreates the container. It runs there
-  # because the stack's secrets and the server's Docker are there. HOME_STACK_DEPLOY_TOKEN is a fine-grained token for
-  # nvor-labs/home-stack only (resource owner nvor-labs), with Actions: read and write, which is all starting a workflow
-  # needs.
+  # A release reaches the server's k3s cluster: this moves its version in nvor-labs/cluster with a pull request, and Argo
+  # CD rolls it out once someone merges that. CLUSTER_BUMP_TOKEN is a fine-grained token with Contents and Pull requests
+  # read and write on that repository.
   deploy:
     needs: [tag, image]
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Start home-stack's Deploy
-        env:
-          GH_TOKEN: ${{ secrets.HOME_STACK_DEPLOY_TOKEN }}
-        run: |
-          [ -n "$GH_TOKEN" ] || { echo "::error::The HOME_STACK_DEPLOY_TOKEN secret isn't set"; exit 1; }
-          gh workflow run deploy.yml --repo nvor-labs/home-stack --ref main
-          echo "Started https://github.com/nvor-labs/home-stack/actions/workflows/deploy.yml" >> "$GITHUB_STEP_SUMMARY"
+    uses: nvor-labs/cluster/.github/workflows/bump.yml@ba9ab374d9d5e52395d70aaf9799d1a0a97ee248
+    with:
+      app: home
+      images: ghcr.io/nvorkinn/github-dashboard
+      tag: ${{ needs.tag.outputs.value }}
+      environment: production
+    secrets:
+      token: ${{ secrets.CLUSTER_BUMP_TOKEN }}
