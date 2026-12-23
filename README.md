@@ -482,12 +482,12 @@ Release workflow (Actions > Release) and pick the bump: patch, minor or major. I
 version after the latest `v*` tag (with no tag yet, patch gives `v0.0.1` and minor `v0.1.0`), builds the image for
 amd64, starts it to check it serves the page, and then publishes:
 
-- the image, as `ghcr.io/nvorkinn/github-dashboard:<tag>` (the tag as it is, `v` included), `:latest` and `:main`;
+- the image, as `ghcr.io/nvorkinn/github-dashboard:<tag>` (the tag as it is, `v` included) and `:latest`;
 - a GitHub Release for the tag, with the image's digest and the notes GitHub generates.
 
-Then it starts home-stack's Deploy workflow. home-stack runs `:main` and pulls it on every deploy, so a release is the
-deploy. Starting the workflow needs the repository secret `HOME_STACK_DEPLOY_TOKEN`: a fine-grained token with
-`nvor-labs` as its resource owner, limited to `nvor-labs/home-stack`, with _Actions: read and write_.
+Then it opens a pull request in [cluster](https://github.com/nvor-labs/cluster) that moves the home server to the
+release, and merging that is the deploy. It needs the repository secret `CLUSTER_BUMP_TOKEN`: a fine-grained token with
+`nvor-labs` as its resource owner, for `nvor-labs/cluster`, with _Contents_ and _Pull requests: read and write_.
 
 Pushing a `v*` tag by hand does the same for that tag.
 
